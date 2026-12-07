@@ -95,3 +95,10 @@
 - **重大决策**：不做分段可见性，直接做最终版材质擦除（`Wipe` 0=全灭 / 1=全亮）；桥用一整根薄盒 + 本地坐标材质，暂时不用 SplineMesh，后续换模型只需改长度参数。
 - **明天第一件事**：建 `BP_LY_LightPath`（动态材质实例 + Timeline 驱动 `Wipe` + `SetPlayRate`=Timeline 长度/Duration）→ 关卡临时按键验 Grow/Retract 与碰撞时机。
 - **截图**：![M5 光桥材质 v1 实测](Images/M5_lightbridge_material.jpg)
+
+### 2026-12-07
+
+- **今天做了**：补齐 `BP_LY_LightPath` 表现层 —— BeginPlay 建动态材质实例；`TL_Wipe`（长 1s，Wipe 0→1）由 `SetPlayRate = 1/Duration` 驱动，生长 PlayFromStart、收回 ReverseFromEnd，Update 写 `Wipe` 标量。
+- **验收**：生长 / 收回方向正确（近端先亮、远端先灭），碰撞「收回瞬间关、长完才开」，全过。
+- **卡在哪 / 怎么解决**：碰撞全程都在 —— `Cube` 网格自带 BlockAll，和 `WalkableCollision` 叠在一起；把 `Cube` 设为 `NoCollision`，碰撞只由 Box 管。
+- **卡在哪 / 怎么解决**：`Wipe = 0` 仍留一条淡带 —— 材质加总闸 `Gate = Saturate(Wipe * 100)`，同时乘到 Emissive 和 Opacity 上，残影消失。
