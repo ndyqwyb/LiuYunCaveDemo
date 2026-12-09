@@ -22,6 +22,56 @@
 
 #include "Mechanics/LY_LightPath.h"
 
+#include "Camera/CameraActor.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "TimerManager.h"
+
+namespace
+{
+	// 混合镜头期间锁玩家。Lock / Unlock 必须成对：
+	//   Pawn->DisableInput 挡角色上的 Enhanced Input（移动 / 交互都在角色身上）；
+	//   SetIgnoreMove/LookInput 再兜一层，挡 CharacterMovement 直接吃输入。
+	// 注意 SetIgnoreMoveInput 是计数器，所以只在「已锁」时锁、只在「已锁」时解。
+	void LY_LockPlayerInputForShot(APlayerController* PlayerController, TWeakObjectPtr<APawn>& OutLockedPawn)
+	{
+		if (!PlayerController)
+		{
+			return;
+		}
+
+		APawn* Pawn = PlayerController->GetPawn();
+		OutLockedPawn = Pawn;
+		if (Pawn)
+		{
+			Pawn->DisableInput(PlayerController);
+		}
+
+		PlayerController->SetIgnoreMoveInput(true);
+		PlayerController->SetIgnoreLookInput(true);
+	}
+
+	void LY_UnlockPlayerInputAfterShot(APlayerController* PlayerController, TWeakObjectPtr<APawn>& LockedPawn)
+	{
+		APawn* Pawn = LockedPawn.Get();
+		LockedPawn.Reset();
+
+		if (!PlayerController)
+		{
+			return;
+		}
+
+		if (IsValid(Pawn))
+		{
+			Pawn->EnableInput(PlayerController);
+		}
+
+		PlayerController->SetIgnoreMoveInput(false);
+		PlayerController->SetIgnoreLookInput(false);
+	}
+}
+
 ALY_RotatingBridge::ALY_RotatingBridge()
 {
 	// 只有旋转这一段需要逐帧插值，所以允许 Tick；
@@ -48,7 +98,7 @@ void ALY_RotatingBridge::BeginPlay()
 	// ---------------- 表格自检 ----------------
 	// 只查「填错了」，不查「画面对不对」：画面对不对要看桥自己的 bStartShown，开局顺序不保证，
 	// 在这里比会误报。真正的验证放在关卡里用眼睛看。
-	TArray<ALY_LightPath*> SeenPaths;
+	// 注意：同一根桥出现在多个朝向是合法的（盘转 180° 会重新对准同一根桥），这里不查重复。
 	for (int32 i = 0; i < BridgeSteps.Num(); ++i)
 	{
 		const FLY_BridgeStep& Step = BridgeSteps[i];
@@ -78,16 +128,7 @@ void ALY_RotatingBridge::BeginPlay()
 				UE_LOG(LogTemp, Warning,
 					TEXT("[LY|RotatingBridge] %s: BridgeSteps[%d] 里有空指针（Actor 被删了或没选上），已跳过"),
 					*GetName(), i);
-				continue;
 			}
-
-			if (SeenPaths.Contains(Path))
-			{
-				UE_LOG(LogTemp, Warning,
-					TEXT("[LY|RotatingBridge] %s: 桥 %s 被写进了两个不同的朝向，检查一下 BridgeSteps"),
-					*GetName(), *Path->GetName());
-			}
-			SeenPaths.Add(Path);
 		}
 	}
 
@@ -100,8 +141,7 @@ void ALY_RotatingBridge::BeginPlay()
 
 	if (bDebugRotatingBridge)
 	{
-		UE_LOG(LogTemp, Log, TEXT("[LY|RotatingBridge] %s 开局：Step=%d/%d，桥 %d 根"),
-			*GetName(), CurrentStep, NumSteps, SeenPaths.Num());
+		UE_LOG(LogTemp, Log, TEXT("[LY|RotatingBridge] %s 开局：Step=%d/%d"), *GetName(), CurrentStep, NumSteps);
 	}
 }
 
@@ -115,7 +155,7 @@ int32 ALY_RotatingBridge::GetNumSteps() const
 	return FMath::Max(1, FMath::RoundToInt(360.f / StepAngle));
 }
 
-bool ALY_RotatingBridge::RotateStep(int32 Direction)
+bool ALY_RotatingBridge::RotateStep(int32 Direction, ACameraActor* ShotCamera)
 {
 	// 序列进行中一律拒绝：不打断、不排队、不叠加。
 	if (Phase != ELY_BridgePhase::Idle)
@@ -137,6 +177,9 @@ bool ALY_RotatingBridge::RotateStep(int32 Direction)
 
 	TargetStep = ((CurrentStep + Sign) % NumSteps + NumSteps) % NumSteps;
 	YawDelta = StepAngle * Sign;
+
+	// 机位只对这一次序列有效：操控台不传 = 不切镜头。转盘不存任何默认机位。
+	ActiveShotCamera = ShotCamera;
 
 	if (bDebugRotatingBridge)
 	{
@@ -164,6 +207,9 @@ void ALY_RotatingBridge::SetPhase(ELY_BridgePhase NewPhase)
 
 void ALY_RotatingBridge::EnterRetracting()
 {
+	// 收回一开始就切镜头，不等第一根桥收完。
+	BeginCameraShot(ActiveShotCamera.Get());
+
 	PendingBridgeCount = 0;
 	SetPhase(ELY_BridgePhase::Retracting);
 
@@ -272,6 +318,9 @@ void ALY_RotatingBridge::EnterIdle()
 	SetActorTickEnabled(false);
 	SetPhase(ELY_BridgePhase::Idle);
 
+	// 桥全部长完（Idle 开始的这一刻）才切回玩家；混合播完才解锁输入。
+	EndCameraShot();
+
 	if (bDebugRotatingBridge)
 	{
 		UE_LOG(LogTemp, Log, TEXT("[LY|RotatingBridge] %s 序列结束，当前朝向 %d"), *GetName(), CurrentStep);
@@ -279,6 +328,84 @@ void ALY_RotatingBridge::EnterIdle()
 
 	// 顺序上放在 Phase 变化之后：监听者收到时，读到的已经是干净的 Idle 状态。
 	OnBridgeSequenceFinished.Broadcast(CurrentStep);
+}
+
+void ALY_RotatingBridge::BeginCameraShot(ACameraActor* ShotCamera)
+{
+	// 操控台没绑机位 / 没填机位 -> 只转盘：不切镜头，也不锁输入。
+	if (!ShotCamera || bCameraShotActive)
+	{
+		return;
+	}
+
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	UWorld* World = GetWorld();
+	if (!PC || !World)
+	{
+		return;
+	}
+
+	// 上一次「切回」的混合还没播完就又开了一次：取消解锁，继续锁着输入。
+	World->GetTimerManager().ClearTimer(CameraUnlockTimer);
+
+	ActiveShotCamera = ShotCamera;
+	bCameraShotActive = true;
+	LY_LockPlayerInputForShot(PC, LockedPawn);
+
+	PC->SetViewTargetWithBlend(ShotCamera, CameraBlendIn, VTBlend_EaseInOut, 2.f);
+
+	if (bDebugRotatingBridge)
+	{
+		UE_LOG(LogTemp, Log, TEXT("[LY|RotatingBridge] %s 切镜头 -> %s（%.2fs）"),
+			*GetName(), *ShotCamera->GetName(), CameraBlendIn);
+	}
+}
+
+void ALY_RotatingBridge::EndCameraShot()
+{
+	if (!bCameraShotActive)
+	{
+		return;
+	}
+
+	bCameraShotActive = false;
+	ActiveShotCamera.Reset();
+
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	UWorld* World = GetWorld();
+
+	// 找不到目标也绝不能把输入锁死。
+	if (!PC || !Pawn || !World)
+	{
+		LY_UnlockPlayerInputAfterShot(PC, LockedPawn);
+		return;
+	}
+
+	// 不混合：直接切回，立刻解锁。
+	if (CameraBlendOut <= KINDA_SMALL_NUMBER)
+	{
+		PC->SetViewTarget(Pawn);
+		LY_UnlockPlayerInputAfterShot(PC, LockedPawn);
+		return;
+	}
+
+	PC->SetViewTargetWithBlend(Pawn, CameraBlendOut, VTBlend_EaseInOut, 2.f);
+
+	// 切回用的是 Pawn：混合期间 Pawn 还不能动，否则镜头在飞、人已经在走。
+	TWeakObjectPtr<APlayerController> WeakPC(PC);
+	FTimerDelegate UnlockDelegate = FTimerDelegate::CreateWeakLambda(this,
+		[this, WeakPC]()
+		{
+			LY_UnlockPlayerInputAfterShot(WeakPC.Get(), LockedPawn);
+		});
+
+	World->GetTimerManager().SetTimer(CameraUnlockTimer, UnlockDelegate, CameraBlendOut, false);
+
+	if (bDebugRotatingBridge)
+	{
+		UE_LOG(LogTemp, Log, TEXT("[LY|RotatingBridge] %s 切回玩家（%.2fs）"), *GetName(), CameraBlendOut);
+	}
 }
 
 void ALY_RotatingBridge::AdvancePhase()
@@ -434,6 +561,34 @@ void ALY_RotatingBridge::Tick(float DeltaSeconds)
 	RotateElapsed = 0.f;
 
 	AdvancePhase();
+}
+
+void ALY_RotatingBridge::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(CameraUnlockTimer);
+	}
+
+	// 不管销毁在哪一段，都不能把玩家留在机位里、或把输入锁死。
+	if (bCameraShotActive || LockedPawn.IsValid())
+	{
+		if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+		{
+			if (APawn* Pawn = PC->GetPawn())
+			{
+				PC->SetViewTarget(Pawn);
+			}
+
+			LY_UnlockPlayerInputAfterShot(PC, LockedPawn);
+		}
+	}
+
+	bCameraShotActive = false;
+	LockedPawn.Reset();
+	ActiveShotCamera.Reset();
+
+	Super::EndPlay(EndPlayReason);
 }
 
 bool ALY_RotatingBridge::CanInteract_Implementation(AActor* Interactor) const

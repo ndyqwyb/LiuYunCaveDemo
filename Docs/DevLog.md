@@ -102,3 +102,12 @@
 - **验收**：生长 / 收回方向正确（近端先亮、远端先灭），碰撞「收回瞬间关、长完才开」，全过。
 - **卡在哪 / 怎么解决**：碰撞全程都在 —— `Cube` 网格自带 BlockAll，和 `WalkableCollision` 叠在一起；把 `Cube` 设为 `NoCollision`，碰撞只由 Box 管。
 - **卡在哪 / 怎么解决**：`Wipe = 0` 仍留一条淡带 —— 材质加总闸 `Gate = Saturate(Wipe * 100)`，同时乘到 Emissive 和 Opacity 上，残影消失。
+
+### 2026-12-09
+
+- **今天做了**：M5 旋转光桥逻辑层完成并验收 —— `ALY_RotatingBridge` 严格串行「当前朝向全收 → 盘转 90° → 新朝向全长」，朝向查表驱动（`BridgeSteps`），运行时不做任何几何检测。
+- **今天做了**：新建 `BP_LY_RotatingBridge`（盘面占位网格、原点在盘心、NoCollision）；开局显隐由每根光桥的 `bStartShown` 决定，Wipe 由 BeginPlay 以 Duration=0 直接置 0/1。
+- **今天做了**：旋转机位接口定为 `RotateStep(int32 Direction, ACameraActor* ShotCamera = nullptr)` —— 收回一开始切镜头（0.8s）、桥全长完进 Idle 才切回玩家（1.0s），切回混合播完才解锁输入；`ShotCamera` 留空 = 不切镜头、不锁输入。转盘不存默认机位，机位由操控台随命令传入（M13 约定，见 `03` 的 3.14.1）。
+- **验收**：收回远端先灭 / 双向 90° 旋转 / 生长近端先亮 / 查表亮对桥 / 碰撞收回瞬间关长完才开 / 序列中重复触发被拒 / 镜头与输入锁时机正确 —— 全过。
+- **卡在哪 / 怎么解决**：关于旋转时切换camara的方案，原本设想发信号带camara/找玩家最近的camara，最后定为给M13 操控台--BP_LY_ControlDesk上加一个ShotCamera变量，RotatingBridge的RotateStep函数只加一个ShotCamera变量即可。
+- **截图**：![M5 旋转光桥实测：盘转过 90°，两根光桥分别对接两侧平台](Images/M5_rotatingbridge_rotate.jpg)

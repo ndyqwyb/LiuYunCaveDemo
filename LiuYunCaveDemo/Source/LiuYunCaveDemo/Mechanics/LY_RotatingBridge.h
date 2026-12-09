@@ -27,6 +27,8 @@
 #include "LY_RotatingBridge.generated.h"
 
 class ALY_LightPath;
+class ACameraActor;
+class APawn;
 
 /** 旋转桥当前处在序列的哪一段。蓝图 / UI 可以读它做提示或音效。 */
 UENUM(BlueprintType)
@@ -77,11 +79,16 @@ public:
 	/**
 	 * 转一步。
 	 * Direction > 0 = 顺时针（俯视），< 0 = 逆时针；只认方向，不认大小。
+	 *
+	 * ShotCamera 是「这一次旋转从哪个机位看」，由发起旋转的操控台（M13）传进来。
+	 *   传 nullptr = 这次不切镜头，只转盘 —— 转盘自己不保存任何默认机位。
+	 *   机位只对这一次序列有效，下一次 RotateStep 会重新赋值。
+	 *
 	 * 序列进行中调用会被直接拒绝（不打断、不排队、不叠加）。
 	 * 返回 true 表示这次请求被接受了。
 	 */
 	UFUNCTION(BlueprintCallable, Category = "LY|RotatingBridge")
-	bool RotateStep(int32 Direction);
+	bool RotateStep(int32 Direction, ACameraActor* ShotCamera = nullptr);
 
 	// ---------------- 查询 ----------------
 
@@ -123,6 +130,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// ---------------- 可调参数（关卡实例里改，不要改 BP Class Defaults）----------------
 
@@ -142,6 +150,14 @@ protected:
 	/** 桥生长用时（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LY|RotatingBridge|Params", meta = (ClampMin = "0.0"))
 	float GrowDuration = 3.f;
+
+	/** 切到旋转机位的混合时长（秒）。只在本次旋转带了机位时生效 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LY|RotatingBridge|Params", meta = (ClampMin = "0.0"))
+	float CameraBlendIn = 0.8f;
+
+	/** 切回玩家相机的混合时长（秒）。混合播完才解锁输入 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LY|RotatingBridge|Params", meta = (ClampMin = "0.0"))
+	float CameraBlendOut = 1.0f;
 
 	/** 开局朝向编号 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LY|RotatingBridge|Params")
@@ -170,6 +186,13 @@ private:
 
 	/** 统一改阶段：先广播逻辑事件 OnBridgePhaseChanged，再调蓝图表现钩子 */
 	void SetPhase(ELY_BridgePhase NewPhase);
+
+	// ---------------- 镜头 ----------------
+	// 机位由操控台随命令传进来，转盘不存默认机位：没传 = 不切镜头、也不锁输入。
+	// 切入时机 = 收回一开始；切回时机 = 桥全部长完（Idle），切回混合播完才解锁输入。
+
+	void BeginCameraShot(ACameraActor* ShotCamera);
+	void EndCameraShot();
 
 	// ---------------- 工具 ----------------
 	const FLY_BridgeStep* FindStep(int32 StepIndex) const;
@@ -210,4 +233,16 @@ private:
 	/** 旋转用的插值进度 */
 	float RotateElapsed = 0.f;
 	float StartYaw = 0.f;
+
+	/** 本次旋转带的机位；序列结束就清掉 */
+	TWeakObjectPtr<ACameraActor> ActiveShotCamera;
+
+	/** 本盘是否正占着镜头（= 切出去了，还没切回来） */
+	bool bCameraShotActive = false;
+
+	/** 锁输入时被 DisableInput 的那个 Pawn；解锁要成对还给同一个 Pawn */
+	TWeakObjectPtr<APawn> LockedPawn;
+
+	/** 「切回混合播完再解锁输入」用的 Timer */
+	FTimerHandle CameraUnlockTimer;
 };
