@@ -6,7 +6,6 @@
 //   写在某个 Actor 里会导致别的系统为了拿一个枚举而包含整个 Actor 头文件，容易形成循环依赖。
 //
 // 维护约定：只往这里加「两个以上系统都要用」的类型。
-//   现在只有机关状态；后续里程碑再追加（ELY_GamePhase 见 4.14、FLY_PuzzleResult 见 4.14）。
 
 #pragma once
 
@@ -32,4 +31,20 @@ enum class ELY_MechanicState : uint8
 	Available UMETA(DisplayName = "可交互"),
 	Active    UMETA(DisplayName = "已激活"),
 	Completed UMETA(DisplayName = "已完成")
+};
+
+/** 本轮结束后由 UI 显示结果，失败后须重新交互开关。 */
+UENUM(BlueprintType)
+enum class ELY_PuzzleState : uint8
+{
+	Sealed UMETA(DisplayName = "已封印"),
+	ReleasingSeal UMETA(DisplayName = "解除封印"),
+	ReturningCamera UMETA(DisplayName = "切回玩家视角"),
+	Countdown UMETA(DisplayName = "开始计时"),
+	ShowingSequence UMETA(DisplayName = "记住顺序"),
+	WaitingInput UMETA(DisplayName = "按顺序点燃"),
+	Evaluating UMETA(DisplayName = "判定中"),
+	RoundFailed UMETA(DisplayName = "挑战失败"),
+	RoundComplete UMETA(DisplayName = "挑战成功"),
+	AllComplete UMETA(DisplayName = "全部完成")
 };

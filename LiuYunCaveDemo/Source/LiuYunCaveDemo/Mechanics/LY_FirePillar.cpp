@@ -76,18 +76,31 @@ void ALY_FirePillar::SetSealed(bool bNewSealed)
 bool ALY_FirePillar::CanInteract_Implementation(AActor* Interactor) const
 {
 	// 封印中：一律不可交互（规格 3.26 —— 罩子存在期间 CanInteract 返回 false）
-	if (bIsSealed)
+	if (bIsSealed || InputMode == ELY_PillarInputMode::Locked)
 	{
 		return false;
 	}
 
-	// 否则沿用基类规则：只有 Available（未点燃且可用）才能交互
+	if (InputMode == ELY_PillarInputMode::ReportPress && IsMechanicActive())
+	{
+		return true;
+	}
+
 	return Super::CanInteract_Implementation(Interactor);
 }
 
 void ALY_FirePillar::Interact_Implementation(AActor* Interactor)
 {
-	// 方碑的默认语义就是「点亮」。
-	// 记忆谜题里若要「再按一次熄灭」，由谜题总控调 ToggleLit()，方碑自己不猜意图。
+	if (!CanInteract_Implementation(Interactor))
+	{
+		return;
+	}
+
+	if (InputMode == ELY_PillarInputMode::ReportPress)
+	{
+		OnPillarPressed.Broadcast(this);
+		return;
+	}
+
 	SetLit(true);
 }

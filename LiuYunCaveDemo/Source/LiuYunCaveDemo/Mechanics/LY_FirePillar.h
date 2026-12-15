@@ -6,7 +6,7 @@
 //
 // 本类 / 基类 / 蓝图，各管什么？
 //   * ALY_MechanicBase（父类）：状态机、状态广播、交互接口的默认实现
-//   * 本类：方碑特有的三个数据（MechIndex / bIsLit / bIsSealed）+ 三组事件 + 封印门控
+//   * 本类：亮暗、封印、交互门控和输入上报
 //   * BP_LY_FirePillar（蓝图）：只做表现 —— 切亮暗材质实例、显隐火核、播/停火焰粒子、开关点光、播声音、显隐封印罩
 //
 // 两条纪律：
@@ -18,6 +18,16 @@
 #include "CoreMinimal.h"
 #include "Mechanics/LY_MechanicBase.h"
 #include "LY_FirePillar.generated.h"
+
+class ALY_FirePillar;
+DECLARE_MULTICAST_DELEGATE_OneParam(FLY_OnPillarPressed, ALY_FirePillar*);
+
+enum class ELY_PillarInputMode : uint8
+{
+	LightDirectly,
+	Locked,
+	ReportPress
+};
 
 /** 亮 / 暗变化时广播（订阅者自己知道自己订的是哪一根方碑） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FLY_OnPillarLitChanged, bool, bIsLit);
@@ -81,6 +91,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "LY|FirePillar")
 	void SetSealed(bool bNewSealed);
 
+	/** 播放时锁定输入，封印罩可独立隐藏。 */
+	void SetInputMode(ELY_PillarInputMode Mode) { InputMode = Mode; }
+
+	/** 仅上报玩家按键，程序调用 SetLit 不会触发。 */
+	FLY_OnPillarPressed OnPillarPressed;
+
 	// ---------------- 事件（逻辑层监听）----------------
 
 	/** 亮暗变化：谜题总控统计亮了几根、UI 刷新用 */
@@ -103,7 +119,7 @@ public:
 
 	// ---------------- 交互（覆盖基类的两个）----------------
 
-	/** 封印中一律不可交互；否则沿用基类规则（只有 Available 可交互） */
+	/** 封印优先；上报模式也允许点击已亮方碑，供外部判定重复输入。 */
 	virtual bool CanInteract_Implementation(AActor* Interactor) const override;
 
 	/** 默认语义：按 E 点亮 */
@@ -119,4 +135,7 @@ protected:
 	/** 运行时状态：是否被封印 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LY|FirePillar")
 	bool bIsSealed = false;
+
+private:
+	ELY_PillarInputMode InputMode = ELY_PillarInputMode::LightDirectly;
 };
