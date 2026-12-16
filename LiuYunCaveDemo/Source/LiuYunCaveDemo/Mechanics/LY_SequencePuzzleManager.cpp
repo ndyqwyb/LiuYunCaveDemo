@@ -129,9 +129,10 @@ bool ALY_SequencePuzzleManager::StartPuzzle()
 	PC->SetViewTargetWithBlend(ShotCamera.Get(), BlendIn, VTBlend_EaseInOut, 2.f);
 	SetState(ELY_PuzzleState::ReleasingSeal);
 	SetPillarsSealed(false);
-	// 镜头和解封同时开始，两者都结束后才闪第一根。
+	// 从按下开关开始计时，切镜与解封并行，不另加等待时间。
+	const float StartDelay = FMath::Max3(PuzzleConfig->DemonstrationStartDelay, BlendIn, SealReleaseDuration);
 	GetWorldTimerManager().SetTimer(PlaybackTimer, this, &ALY_SequencePuzzleManager::BeginDemonstration,
-		FMath::Max(BlendIn, SealReleaseDuration), false);
+		StartDelay, false);
 	return true;
 }
 
@@ -252,9 +253,22 @@ void ALY_SequencePuzzleManager::OnPillarPressed(ALY_FirePillar* Pillar)
 		return;
 	}
 	SetState(ELY_PuzzleState::Evaluating);
-	if (GetRemainingTime() <= 0.f || Pillars[Sequence[Cursor]] != Pillar)
+	if (GetRemainingTime() <= 0.f)
 	{
-		FinishRound(false);
+		OnCountdownExpired();
+		return;
+	}
+
+	if (Pillars[Sequence[Cursor]] != Pillar)
+	{
+		// 点错后冻结计时和输入，保留已有亮灯，错点的方碑也短暂点亮。
+		ClearTimers();
+		LockPillarInput();
+		Pillar->SetLit(true);
+		constexpr float WrongPressHold = 0.5f;
+		GetWorldTimerManager().SetTimer(PlaybackTimer,
+			FTimerDelegate::CreateUObject(this, &ALY_SequencePuzzleManager::FinishRound, false),
+			WrongPressHold, false);
 		return;
 	}
 
@@ -268,6 +282,17 @@ void ALY_SequencePuzzleManager::OnPillarPressed(ALY_FirePillar* Pillar)
 	else
 	{
 		SetState(ELY_PuzzleState::WaitingInput);
+	}
+}
+
+void ALY_SequencePuzzleManager::LockPillarInput()
+{
+	for (ALY_FirePillar* Pillar : Pillars)
+	{
+		if (IsValid(Pillar))
+		{
+			Pillar->SetInputMode(ELY_PillarInputMode::Locked);
+		}
 	}
 }
 
@@ -305,13 +330,7 @@ void ALY_SequencePuzzleManager::FinishRound(bool bSuccess)
 	else
 	{
 		// 成功后立即锁定交互，保留最后一次点亮的反馈。
-		for (ALY_FirePillar* Pillar : Pillars)
-		{
-			if (IsValid(Pillar))
-			{
-				Pillar->SetInputMode(ELY_PillarInputMode::Locked);
-			}
-		}
+		LockPillarInput();
 	}
 
 	if (bSuccess)

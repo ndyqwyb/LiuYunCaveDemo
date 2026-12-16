@@ -18,6 +18,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LY|Puzzle", meta = (ClampMin = "1"))
 	TArray<float> RoundTimeLimits = { 40.f, 55.f, 70.f };
 
+	/** 从按下开关到第一根方碑亮起的总时长，包含切镜和解封。演示最早在两者结束后开始。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LY|Puzzle", meta = (ClampMin = "0", Units = "s"))
+	float DemonstrationStartDelay = 2.f;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LY|Puzzle", meta = (ClampMin = "0.01", Units = "s"))
 	float FlashDuration = 2.f;
 

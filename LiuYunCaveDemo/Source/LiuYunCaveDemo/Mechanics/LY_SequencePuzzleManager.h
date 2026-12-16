@@ -104,6 +104,7 @@ private:
 	void EndFlash();
 	void AcceptInput();
 	void OnPillarPressed(ALY_FirePillar* Pillar);
+	void LockPillarInput();
 	void UpdateCountdown();
 	void OnCountdownExpired();
 	void FinishRound(bool bSuccess);
