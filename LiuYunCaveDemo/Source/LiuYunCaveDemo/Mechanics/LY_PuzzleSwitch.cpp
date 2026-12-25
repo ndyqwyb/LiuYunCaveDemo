@@ -1,6 +1,6 @@
 #include "Mechanics/LY_PuzzleSwitch.h"
 
-#include "Mechanics/LY_SequencePuzzleManager.h"
+#include "Puzzle/LY_SequencePuzzleManager.h"
 
 ALY_PuzzleSwitch::ALY_PuzzleSwitch()
 {
