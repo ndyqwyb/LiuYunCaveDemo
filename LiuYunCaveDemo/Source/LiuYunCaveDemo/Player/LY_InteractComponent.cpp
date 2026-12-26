@@ -5,6 +5,7 @@
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
 #include "TimerManager.h"
 #include "DrawDebugHelpers.h"
 
@@ -109,6 +110,13 @@ AActor* ULY_InteractComponent::DoTrace()
 		return nullptr;
 	}
 
+	// 过场期间角色相机仍在场景中，不应继续显示其射线命中的提示。
+	const APawn* Pawn = Cast<APawn>(Owner);
+	if (Pawn && !Pawn->InputEnabled())
+	{
+		return nullptr;
+	}
+
 	FVector Start, End;
 	GetTraceSegment(Start, End);
 
@@ -178,7 +186,7 @@ void ULY_InteractComponent::GetTraceSegment(FVector& OutStart, FVector& OutEnd) 
 void ULY_InteractComponent::SetInteractTarget(AActor* NewTarget)
 {
 	AActor* OldTarget = CurrentInteractTarget.Get();
-	if (OldTarget == NewTarget)
+	if (OldTarget == NewTarget && !CurrentInteractTarget.IsStale())
 	{
 		return;
 	}
@@ -208,7 +216,22 @@ void ULY_InteractComponent::SetInteractTarget(AActor* NewTarget)
 	}
 
 	// ★ 逻辑先响，再由蓝图更新 UI
+	InteractOptions = NewTarget ? ILY_Interactable::Execute_GetInteractOptions(NewTarget, GetOwner()) : TArray<FText>();
+	SelectedOptionIndex = InteractOptions.IsEmpty() ? INDEX_NONE : 0;
+	// 蓝图先更新原提示和动画，再按选项排列同一个提示框。
 	OnInteractTargetChanged.Broadcast(NewTarget);
+	OnInteractOptionsChanged.Broadcast(InteractOptions, SelectedOptionIndex);
+}
+
+void ULY_InteractComponent::CycleOption(int32 Direction)
+{
+	const int32 Count = InteractOptions.Num();
+	if (Count < 2 || Direction == 0 || !CurrentInteractTarget.IsValid())
+	{
+		return;
+	}
+	SelectedOptionIndex = (SelectedOptionIndex + (Direction > 0 ? 1 : -1) + Count) % Count;
+	OnInteractOptionsChanged.Broadcast(InteractOptions, SelectedOptionIndex);
 }
 
 // ------------------------------------------------------------------ 交互
@@ -234,7 +257,15 @@ bool ULY_InteractComponent::TryInteract()
 		return false;
 	}
 
-	ILY_Interactable::Execute_Interact(Target, Interactor);
+	if (InteractOptions.IsEmpty())
+	{
+		ILY_Interactable::Execute_Interact(Target, Interactor);
+	}
+	else if (RefreshInteractTarget() != Target || !InteractOptions.IsValidIndex(SelectedOptionIndex)
+		|| !ILY_Interactable::Execute_InteractOption(Target, Interactor, SelectedOptionIndex))
+	{
+		return false;
+	}
 
 	UE_LOG(LogLYInteraction, Log, TEXT("[交互] 已对 %s 执行 Interact"), *Target->GetName());
 

@@ -76,3 +76,12 @@ FText ALY_MechanicBase::GetInteractPrompt_Implementation(AActor* Interactor) con
 {
 	return InteractPrompt;
 }
+
+TArray<FText> ALY_MechanicBase::GetInteractOptions_Implementation(AActor* Interactor) const
+{
+	if (InteractionMode == ELY_InteractionMode::Single)
+	{
+		return {};
+	}
+	return { UpperPrompt, LowerPrompt };
+}

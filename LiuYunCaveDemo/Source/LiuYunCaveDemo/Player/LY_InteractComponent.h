@@ -31,7 +31,7 @@ class UCameraComponent;
 DECLARE_LOG_CATEGORY_EXTERN(LogLYInteraction, Log, All);
 
 /**
- * 交互目标变化时广播。
+ * 所有交互物共用同一个目标事件，多选时也传真实目标。
  * NewTarget 可能为 nullptr —— 表示玩家离开了所有可交互物（UI 应该淡出）。
  */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FLY_OnInteractTargetChanged, AActor*, NewTarget);
@@ -42,6 +42,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FLY_OnInteractTargetChanged, AActor*
  * 注意：它不等于「目标丢失」。物体交互后还能不能再交互，由物体自己的 CanInteract 决定。
  */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FLY_OnInteractPerformed, AActor*, Target);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FLY_OnInteractOptionsChanged, const TArray<FText>&, Options, int32, SelectedIndex);
 
 /**
  * 玩家交互组件。
@@ -54,6 +55,19 @@ class LIUYUNCAVEDEMO_API ULY_InteractComponent : public UActorComponent
 
 public:
 	ULY_InteractComponent();
+
+	/** 单行提示或目标离开时传空数组和 INDEX_NONE。 */
+	UPROPERTY(BlueprintAssignable, Category="LY|Interact")
+	FLY_OnInteractOptionsChanged OnInteractOptionsChanged;
+
+	UPROPERTY(BlueprintReadOnly, Category="LY|Interact")
+	TArray<FText> InteractOptions;
+
+	UPROPERTY(BlueprintReadOnly, Category="LY|Interact")
+	int32 SelectedOptionIndex = INDEX_NONE;
+
+	UFUNCTION(BlueprintCallable, Category="LY|Interact")
+	void CycleOption(int32 Direction);
 
 	// ---------------- 可调参数 ----------------
 

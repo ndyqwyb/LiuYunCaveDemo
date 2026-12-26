@@ -34,7 +34,7 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "LY|ToggleRing")
 	FLY_RingPillarToggled OnPillarToggled;
 
-	/** 全亮后只广播一次，供宝箱 5 和③号转盘操控台监听。 */
+	/** 全亮后只广播一次，由 PuzzleRewards 处理奖励镜头与解封。 */
 	UPROPERTY(BlueprintAssignable, Category = "LY|ToggleRing")
 	FLY_RingSolved OnSolved;
 

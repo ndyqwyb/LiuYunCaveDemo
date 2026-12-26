@@ -17,6 +17,8 @@
 
 class ULY_InteractComponent;
 class UInputAction;
+class UUserWidget;
+class ULY_InteractOptions;
 
 /**
  * 玩家角色基类。
@@ -35,6 +37,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** 绑定 E 键。父类已经绑了移动 / 跳跃 / 镜头，这里只补交互 */
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
@@ -96,4 +99,21 @@ public:
 private:
 	/** E 键回调：交给交互组件去判断当前目标并执行 */
 	void OnInteractPressed();
+	void SelectPreviousOption();
+	void SelectNextOption();
+
+	UFUNCTION()
+	void ShowInteractOptions(const TArray<FText>& Options, int32 SelectedIndex);
+
+	UFUNCTION()
+	void OnOptionPerformed(AActor* Target);
+
+	UPROPERTY(EditDefaultsOnly, Category="LY|Interact")
+	TSubclassOf<ULY_InteractOptions> OptionsWidgetClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> PrimaryPrompt;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ULY_InteractOptions> OptionsWidget;
 };

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="224" viewBox="0 0 32 56">
+ <defs>
+  <linearGradient id="glass" x2="0" y2="1">
+   <stop stop-color="#ffffed" stop-opacity=".84"/>
+   <stop offset=".52" stop-color="#ffffef" stop-opacity=".6"/>
+   <stop offset="1" stop-color="#b1e7f6" stop-opacity=".34"/>
+  </linearGradient>
+  <path id="arrow" d="M16 1L25 9H20V14H12V9H7Z" fill="white" stroke="#26323c" stroke-opacity=".62" stroke-width="1.5" paint-order="stroke" stroke-linejoin="round"/>
+ </defs>
+ <rect x="1" y="6" width="30" height="44" rx="14" fill="url(#glass)" stroke="#202933" stroke-opacity=".5" stroke-width="1.5"/>
+ <path d="M2 25H30M16 12V19" stroke="#202933" stroke-opacity=".72" stroke-width="2"/>
+ <rect x="10.6" y="13.5" width="10.8" height="20" rx="5.4" fill="#332f22"/>
+ <rect x="13" y="16" width="6" height="15" rx="3" fill="#ffda25"/>
+ <rect x="14" y="17" width="4" height="6" rx="2" fill="#fff782"/>
+ <use href="#arrow"/>
+ <use href="#arrow" transform="translate(0 56) scale(1 -1)"/>
+</svg>

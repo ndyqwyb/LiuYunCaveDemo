@@ -8,6 +8,8 @@
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
+#include "Player/LY_InteractOptions.h"
+#include "UObject/ConstructorHelpers.h"
 
 ALY_PlayerCharacter::ALY_PlayerCharacter()
 {
@@ -15,13 +17,16 @@ ALY_PlayerCharacter::ALY_PlayerCharacter()
 	// 相机不用手动指定 —— 组件会在 BeginPlay 自动找角色身上的 CameraComponent。
 	InteractComponent = CreateDefaultSubobject<ULY_InteractComponent>(TEXT("InteractComponent"));
 
-	// 构造函数只设默认值，不做任何世界查询 / 资源加载。
+	static ConstructorHelpers::FClassFinder<ULY_InteractOptions> Menu(TEXT("/Game/UI/HUD/WBP_LY_InteractOptions"));
+	OptionsWidgetClass = Menu.Class;
 	ApplyLYTuning();
 }
 
 void ALY_PlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	InteractComponent->OnInteractOptionsChanged.AddUniqueDynamic(this, &ALY_PlayerCharacter::ShowInteractOptions);
+	InteractComponent->OnInteractPerformed.AddUniqueDynamic(this, &ALY_PlayerCharacter::OnOptionPerformed);
 
 	// 蓝图里改过的数值也在开游戏时应用一次，保证编辑器预览与实际手感一致。
 	ApplyLYTuning();
@@ -31,6 +36,8 @@ void ALY_PlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 {
 	// 父类先绑移动 / 跳跃 / 镜头，这里再补交互，互不覆盖。
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
+	PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ALY_PlayerCharacter::SelectPreviousOption).bConsumeInput = false;
+	PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &ALY_PlayerCharacter::SelectNextOption).bConsumeInput = false;
 
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
 	{
@@ -44,6 +51,28 @@ void ALY_PlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 				&ALY_PlayerCharacter::OnInteractPressed);
 		}
 	}
+}
+
+void ALY_PlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	InteractComponent->OnInteractOptionsChanged.RemoveDynamic(this, &ALY_PlayerCharacter::ShowInteractOptions);
+	InteractComponent->OnInteractPerformed.RemoveDynamic(this, &ALY_PlayerCharacter::OnOptionPerformed);
+	if (OptionsWidget)
+	{
+		OptionsWidget->RemoveFromParent();
+		OptionsWidget = nullptr;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void ALY_PlayerCharacter::SelectPreviousOption()
+{
+	InteractComponent->CycleOption(-1);
+}
+
+void ALY_PlayerCharacter::SelectNextOption()
+{
+	InteractComponent->CycleOption(1);
 }
 
 void ALY_PlayerCharacter::OnInteractPressed()
@@ -70,5 +99,57 @@ void ALY_PlayerCharacter::ApplyLYTuning()
 		Boom->TargetArmLength = LYCameraArmLength;
 		Boom->SocketOffset = LYCameraSocketOffset;
 		Boom->bDoCollisionTest = bLYCameraCollisionTest;
+	}
+}
+
+void ALY_PlayerCharacter::ShowInteractOptions(const TArray<FText>& Options, int32 SelectedIndex)
+{
+	const bool bShow = Options.IsValidIndex(SelectedIndex);
+	if (bShow && !OptionsWidget && OptionsWidgetClass && IsLocallyControlled())
+	{
+		OptionsWidget = CreateWidget<ULY_InteractOptions>(Cast<APlayerController>(GetController()), OptionsWidgetClass);
+		if (OptionsWidget)
+		{
+			OptionsWidget->AddToViewport();
+		}
+	}
+	if (!OptionsWidget) return;
+
+	// 原玩家蓝图继续管理单行提示。多选和随后失焦期间，隔离其 FadeIn / FadeOut。
+	if (!PrimaryPrompt)
+	{
+		const auto* Property = FindFProperty<FObjectPropertyBase>(GetClass(), TEXT("InteractPrompt"));
+		PrimaryPrompt = Property ? Cast<UUserWidget>(Property->GetObjectPropertyValue_InContainer(this)) : nullptr;
+	}
+	if (PrimaryPrompt)
+	{
+		if (auto* Root = PrimaryPrompt->GetWidgetFromName(TEXT("PromptRoot")))
+		{
+			if (bShow)
+			{
+				Root->SetVisibility(ESlateVisibility::Collapsed);
+			}
+			else if (InteractComponent->HasInteractTarget())
+			{
+				Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			}
+		}
+	}
+	if (bShow)
+	{
+		OptionsWidget->SetOptions(Options, SelectedIndex);
+	}
+	else
+	{
+		OptionsWidget->HideOptions(InteractComponent->HasInteractTarget());
+	}
+}
+
+void ALY_PlayerCharacter::OnOptionPerformed(AActor* Target)
+{
+	if (OptionsWidget && Target == InteractComponent->GetCurrentInteractTarget()
+		&& !InteractComponent->InteractOptions.IsEmpty())
+	{
+		OptionsWidget->ConfirmSelection();
 	}
 }

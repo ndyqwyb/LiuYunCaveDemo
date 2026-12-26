@@ -2,7 +2,7 @@
 // 交互接口 —— 整个 Demo 使用频率最高的系统（依据 03_机关设计规格.md 的 3.12 / 04 的 4.15）。
 //
 // 这是什么？
-//   一份「合同」。任何物体只要声明实现本接口，就承诺提供下面 4 个能力。
+//   一份「合同」。任何物体只要声明实现本接口，就承诺提供以下能力。
 //   玩家射线只认这份合同，不关心对面到底是火方碑、宝箱还是石柱 —— 所以同一套交互逻辑能复用到所有机关。
 //
 // 谁实现它？
@@ -40,6 +40,15 @@ class LIUYUNCAVEDEMO_API ILY_Interactable
 	GENERATED_BODY()
 
 public:
+	/** 空数组走原来的单项交互。选项顺序在一次聚焦期间保持不变。 */
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "LY|Interaction")
+	TArray<FText> GetInteractOptions(AActor* Interactor) const;
+	virtual TArray<FText> GetInteractOptions_Implementation(AActor* Interactor) const { return {}; }
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "LY|Interaction")
+	bool InteractOption(AActor* Interactor, int32 OptionIndex);
+	virtual bool InteractOption_Implementation(AActor* Interactor, int32 OptionIndex) { return false; }
+
 	/**
 	 * 现在能不能交互？
 	 * 默认 true。可用于：冷却中、已锁定、已完成的一次性机关 等场景。

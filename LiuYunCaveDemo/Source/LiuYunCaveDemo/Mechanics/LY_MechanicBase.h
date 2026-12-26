@@ -30,6 +30,14 @@ class USceneComponent;
 // 所以必须先让编译器认识这个名字，DECLARE 宏才能通过。
 class ALY_MechanicBase;
 
+/** 由机关子类在构造时指定，提示文字可以按关卡实例修改。 */
+UENUM(BlueprintType)
+enum class ELY_InteractionMode : uint8
+{
+	Single UMETA(DisplayName = "Single（单选）"),
+	Double UMETA(DisplayName = "Double（双选）")
+};
+
 /**
  * 机关状态变化时广播给所有监听者（蓝图 Bind 这个事件就能收到）。
  * 用途：谜题总控统计「几个方碑亮了」、UI 刷新、音效触发等。
@@ -89,7 +97,7 @@ public:
 	void OnStateChangedVisuals(ELY_MechanicState NewState);
 
 	// ---------------- 交互（ILY_Interactable 的默认实现）----------------
-	// 注意：这三个是接口函数，只做 override，不要加 UFUNCTION，否则反射冲突。
+	// 接口函数只做 override，不要加 UFUNCTION，否则反射冲突。
 
 	/** 默认规则：只有 Available 才能被交互。=== 交互门控的唯一入口 === */
 	virtual bool CanInteract_Implementation(AActor* Interactor) const override;
@@ -99,6 +107,9 @@ public:
 
 	/** 返回 InteractPrompt 里的文字（例：「按 E 点燃」） */
 	virtual FText GetInteractPrompt_Implementation(AActor* Interactor) const override;
+
+	/** 单选沿用原提示，双选固定按上、下顺序返回，两行分别对应索引 0、1。 */
+	virtual TArray<FText> GetInteractOptions_Implementation(AActor* Interactor) const override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -117,9 +128,24 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LY|Mechanic")
 	bool bOneShot = true;
 
-	/** 交互提示文字。由 GetInteractPrompt() 返回，不要在蓝图里硬编码 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LY|Mechanic")
+	/** 交互模式由 C++ 子类决定。 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LY|Mechanic")
+	ELY_InteractionMode InteractionMode = ELY_InteractionMode::Single;
+
+	/** 单选交互提示文字。 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LY|Mechanic",
+		meta = (EditCondition = "InteractionMode == ELY_InteractionMode::Single", EditConditionHides))
 	FText InteractPrompt = NSLOCTEXT("LY", "DefaultMechanicPrompt", "按 E 交互");
+
+	/** 上方选项的显示文字，旋转桥操控台对应逆时针。 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LY|Mechanic",
+		meta = (EditCondition = "InteractionMode == ELY_InteractionMode::Double", EditConditionHides))
+	FText UpperPrompt;
+
+	/** 下方选项的显示文字，旋转桥操控台对应顺时针。 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LY|Mechanic",
+		meta = (EditCondition = "InteractionMode == ELY_InteractionMode::Double", EditConditionHides))
+	FText LowerPrompt;
 
 	/** 运行时状态。构造后是 Dormant，BeginPlay 时才按 InitialState 生效 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LY|Mechanic")
