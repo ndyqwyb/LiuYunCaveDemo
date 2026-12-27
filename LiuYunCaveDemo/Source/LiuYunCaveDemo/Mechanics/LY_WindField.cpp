@@ -1,7 +1,7 @@
 #include "Mechanics/LY_WindField.h"
 #include "Components/BoxComponent.h"
 #include "Components/SplineComponent.h"
-#include "Camera/CameraActor.h"
+#include "Mechanics/LY_Chest.h"
 #include "NiagaraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Player/LY_PlayerCharacter.h"
@@ -101,15 +101,44 @@ void ALY_WindField::UpdateWindEffects()
 void ALY_WindField::BeginPlay()
 {
 	Super::BeginPlay();
-	// Keep the column visible for placement in the editor, even when it starts inactive.
-	UpdateWindEffects();
 	Volume->OnComponentBeginOverlap.AddDynamic(this, &ALY_WindField::HandleEnter);
 	Volume->OnComponentEndOverlap.AddDynamic(this, &ALY_WindField::HandleExit);
-	RefreshOccupants();
+	// 宝箱启动时不会广播 OnChestOpened；监听底层状态变化也能收到稍后初始化的已开箱。
+	for (int32 Index = 0; Index < RequiredChests.Num(); ++Index)
+	{
+		ALY_Chest* Chest = RequiredChests[Index];
+		if (!IsValid(Chest))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: RequiredChests[%d] is empty. Assign a chest or remove this entry."), *GetName(), Index);
+			continue;
+		}
+		Chest->OnMechanicStateChanged.AddUniqueDynamic(this, &ALY_WindField::HandleChestState);
+	}
+	if (AreRequiredChestsOpened()) SetFieldActive(true);
+	else UpdateWindEffects();
+}
+
+bool ALY_WindField::AreRequiredChestsOpened() const
+{
+	for (const ALY_Chest* Chest : RequiredChests)
+	{
+		if (!IsValid(Chest) || !Chest->IsOpened()) return false;
+	}
+	return true;
+}
+
+void ALY_WindField::HandleChestState(ALY_MechanicBase*, ELY_MechanicState NewState)
+{
+	if (NewState == ELY_MechanicState::Completed) SetFieldActive(true);
 }
 
 void ALY_WindField::EndPlay(const EEndPlayReason::Type Reason)
 {
+	for (ALY_Chest* Chest : RequiredChests)
+	{
+		if (IsValid(Chest))
+			Chest->OnMechanicStateChanged.RemoveDynamic(this, &ALY_WindField::HandleChestState);
+	}
 	bIsActive = false;
 	RefreshOccupants();
 	Super::EndPlay(Reason);
@@ -117,7 +146,7 @@ void ALY_WindField::EndPlay(const EEndPlayReason::Type Reason)
 
 void ALY_WindField::SetFieldActive(bool bNewActive)
 {
-	if (bIsActive == bNewActive) return;
+	if (bIsActive == bNewActive || (bNewActive && !AreRequiredChestsOpened())) return;
 	bIsActive = bNewActive;
 	UpdateWindEffects();
 	RefreshOccupants();

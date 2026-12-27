@@ -13,12 +13,16 @@
 
 #include "CoreMinimal.h"
 #include "LiuYunCaveDemoCharacter.h"
+#include "Player/LY_WindScarf.h"
 #include "LY_PlayerCharacter.generated.h"
 
 class ULY_InteractComponent;
 class UInputAction;
 class UUserWidget;
 class ULY_InteractOptions;
+class ALY_WindField;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FLY_EnteredWindField, ALY_WindField*, Field);
 
 /**
  * 玩家角色基类。
@@ -39,16 +43,23 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** 绑定 E 键。父类已经绑了移动 / 跳跃 / 镜头，这里只补交互 */
+	/** 父类负责移动、跳跃和镜头，这里补跑步与交互。 */
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
+	virtual void UnPossessed() override;
 
 public:
 	// ---------------- 移动手感 ----------------
 
-	/** 行走速度 (uu/s)。2.2 尺度表建议 300~400，原神约 400 */
+	/** 走、跑默认速度对应 AnimeAdventurer 混合空间的采样点 (cm/s)。 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LY|Player|Movement",
 		meta = (ClampMin = "100.0", ClampMax = "900.0"))
-	float LYMaxWalkSpeed = 400.f;
+	float LYMaxWalkSpeed = 230.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LY|Player|Movement", meta = (ClampMin = "100.0", ClampMax = "1200.0"))
+	float LYMaxRunSpeed = 500.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LY|Player|Movement")
+	TObjectPtr<UInputAction> RunAction;
 
 	/** 起跳初速 (uu/s)。越大跳越高：400 约跳 100uu，600 约跳 180uu */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LY|Player|Movement",
@@ -96,16 +107,35 @@ public:
 	UFUNCTION(BlueprintPure, Category = "LY|Interact")
 	ULY_InteractComponent* GetInteractComponent() const { return InteractComponent; }
 
-	void TrackWindField(class ALY_WindField* Field);
+	void TrackWindField(ALY_WindField* Field);
 	void UntrackWindField(ALY_WindField* Field);
 	virtual void Jump() override;
+
+	UFUNCTION(BlueprintPure, Category="LY|Wind")
+	ALY_WindField* GetCurrentWindField() const;
+
+	/** 角色通过圆柱判定并开始受风场控制时触发一次。 */
+	UPROPERTY(BlueprintAssignable, Category="LY|Wind")
+	FLY_EnteredWindField OnEnteredWindField;
 
 	UPROPERTY(BlueprintReadOnly, Category="LY|Wind")
 	bool bIsInWindField = false;
 
+	UPROPERTY(EditAnywhere, Category="LY|Wind")
+	FLY_WindScarf WindScarf;
+
+	/** 风场内先侧压再转向，离场恢复进入前的转速。 */
+	UPROPERTY(EditAnywhere, Category="LY|Wind", meta=(ClampMin="1", Units="deg/s"))
+	float WindTurnRate = 140.f;
+
 private:
+	bool bRunHeld = false;
+	void StartRunning();
+	void StopRunning();
+	void RefreshMoveSpeed();
 	bool bIsWindHovering = false;
 	float SavedWalkSpeed = 0.f;
+	double SavedTurnRate = 0.;
 	TArray<TWeakObjectPtr<ALY_WindField>> NearbyFields;
 	void EnterWindField(ALY_WindField* Field);
 	void ExitWindField(ALY_WindField* Field);

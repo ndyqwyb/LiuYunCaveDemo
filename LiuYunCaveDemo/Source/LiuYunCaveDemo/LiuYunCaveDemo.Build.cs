@@ -13,7 +13,7 @@ public class LiuYunCaveDemo : ModuleRules
 		//   #include "LiuYunCaveDemoCharacter.h"
 		// 而不必写一长串 ../../ 相对路径。
 		PublicIncludePaths.Add(ModuleDirectory);
-		PrivateDependencyModuleNames.AddRange(new string[] { "SlateCore", "Niagara" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "SlateCore", "Niagara", "ChaosCloth", "ClothingSystemRuntimeInterface", "ClothingSystemRuntimeCommon" });
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG" });
 	}

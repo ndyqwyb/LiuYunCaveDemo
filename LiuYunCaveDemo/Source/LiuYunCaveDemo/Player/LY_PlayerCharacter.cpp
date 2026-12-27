@@ -36,13 +36,20 @@ void ALY_PlayerCharacter::BeginPlay()
 
 void ALY_PlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
-	// 父类先绑移动 / 跳跃 / 镜头，这里再补交互，互不覆盖。
+	// 继续使用本地角色的输入上下文。
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
+	WindScarf.PrepareLocalMesh(GetMesh());
 	PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ALY_PlayerCharacter::SelectPreviousOption).bConsumeInput = false;
 	PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &ALY_PlayerCharacter::SelectNextOption).bConsumeInput = false;
 
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
 	{
+		if (RunAction)
+		{
+			EnhancedInputComponent->BindAction(RunAction, ETriggerEvent::Started, this, &ALY_PlayerCharacter::StartRunning);
+			EnhancedInputComponent->BindAction(RunAction, ETriggerEvent::Completed, this, &ALY_PlayerCharacter::StopRunning);
+			EnhancedInputComponent->BindAction(RunAction, ETriggerEvent::Canceled, this, &ALY_PlayerCharacter::StopRunning);
+		}
 		// InteractAction 是蓝图上指定的资产；没指定就不绑，不报错。
 		if (InteractAction)
 		{
@@ -87,18 +94,47 @@ void ALY_PlayerCharacter::OnInteractPressed()
 	}
 }
 
+void ALY_PlayerCharacter::UnPossessed()
+{
+	StopRunning();
+	Super::UnPossessed();
+}
+
+void ALY_PlayerCharacter::StartRunning()
+{
+	bRunHeld = true;
+	RefreshMoveSpeed();
+}
+
+void ALY_PlayerCharacter::StopRunning()
+{
+	bRunHeld = false;
+	RefreshMoveSpeed();
+}
+
+void ALY_PlayerCharacter::RefreshMoveSpeed()
+{
+	const float Speed = bRunHeld ? LYMaxRunSpeed : LYMaxWalkSpeed;
+	if (bIsInWindField)
+	{
+		// 上升时只更新离场目标速度，保持风场限速。
+		SavedWalkSpeed = Speed;
+		if (!bIsWindHovering) return;
+	}
+	GetCharacterMovement()->MaxWalkSpeed = Speed;
+}
+
 void ALY_PlayerCharacter::ApplyLYTuning()
 {
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
+		RefreshMoveSpeed();
 		if (bIsInWindField)
 		{
-			SavedWalkSpeed = LYMaxWalkSpeed;
 			SavedAirControl = LYAirControl;
 		}
 		else
 		{
-			Movement->MaxWalkSpeed = LYMaxWalkSpeed;
 			Movement->AirControl = LYAirControl;
 		}
 		Movement->JumpZVelocity = LYJumpZVelocity;
@@ -184,6 +220,11 @@ void ALY_PlayerCharacter::UntrackWindField(ALY_WindField* Field)
 	ExitWindField(Field);
 }
 
+ALY_WindField* ALY_PlayerCharacter::GetCurrentWindField() const
+{
+	return IsValid(WindField) && WindField->bIsActive ? WindField.Get() : nullptr;
+}
+
 void ALY_PlayerCharacter::EnterWindField(ALY_WindField* Field)
 {
 	if (!IsValid(Field) || !Field->bIsActive || WindField == Field) return;
@@ -195,6 +236,8 @@ void ALY_PlayerCharacter::EnterWindField(ALY_WindField* Field)
 
 	auto* Move = GetCharacterMovement();
 	SavedWalkSpeed = Move->MaxWalkSpeed;
+	SavedTurnRate = Move->RotationRate.Yaw;
+	Move->RotationRate.Yaw = WindTurnRate;
 	SavedGravity = Move->GravityScale;
 	SavedAirControl = Move->AirControl;
 	SavedBraking = Move->BrakingDecelerationFalling;
@@ -206,6 +249,7 @@ void ALY_PlayerCharacter::EnterWindField(ALY_WindField* Field)
 	EntryVelocityZ = FMath::Clamp<float>(Move->Velocity.Z, -Field->RiseSpeed, Field->RiseSpeed);
 	WindTime = 0.f;
 	ApplyWindVelocity(0.f);
+	OnEnteredWindField.Broadcast(Field);
 }
 
 void ALY_PlayerCharacter::ExitWindField(ALY_WindField* Field)
@@ -213,6 +257,7 @@ void ALY_PlayerCharacter::ExitWindField(ALY_WindField* Field)
 	if (!bIsInWindField || WindField != Field) return;
 	auto* Move = GetCharacterMovement();
 	Move->MaxWalkSpeed = SavedWalkSpeed;
+	Move->RotationRate.Yaw = SavedTurnRate;
 	Move->GravityScale = SavedGravity;
 	Move->AirControl = SavedAirControl;
 	Move->BrakingDecelerationFalling = SavedBraking;
@@ -226,6 +271,7 @@ void ALY_PlayerCharacter::ExitWindField(ALY_WindField* Field)
 // 跟随角色移动组件的实际更新，避免依赖两个 Actor 的 Tick 顺序。
 void ALY_PlayerCharacter::UpdateWindMovement(float DeltaSeconds, FVector, FVector)
 {
+	WindScarf.Update(GetMesh(), bIsInWindField, GetVelocity(), DeltaSeconds);
 	if (bIsInWindField)
 	{
 		if (IsValid(WindField) && WindField->bIsActive && WindField->ContainsCenter(GetActorLocation(), true))

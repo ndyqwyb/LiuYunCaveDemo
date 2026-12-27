@@ -2,14 +2,16 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Core/LY_Types.h"
 #include "LY_WindField.generated.h"
 
 class UBoxComponent;
-class ACameraActor;
+class ALY_Chest;
+class ALY_MechanicBase;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FLY_WindStateChanged, bool, bActive);
 
-/** 原点放在风柱底面中心。关卡总控累计开四箱后激活。 */
+/** 原点放在风柱底面中心。指定宝箱全部开启后自动激活。 */
 UCLASS(Blueprintable)
 class ALY_WindField : public AActor
 {
@@ -43,12 +45,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="LY|Wind", meta=(ClampMin="0"))
 	float CeilingTolerance = 30.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="LY|Wind")
-	bool bIsActive = false;
-
-	/** Optional activation shot for the flow manager. */
+	/** 留空则开局激活。全部实际开箱后激活，仅解除封印不算。 */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="LY|Wind")
-	TObjectPtr<ACameraActor> ActivationCamera;
+	TArray<TObjectPtr<ALY_Chest>> RequiredChests;
+
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category="LY|Wind")
+	bool bIsActive = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="LY|Wind", meta=(ClampMin="1"))
 	float RisingHorizontalSpeed = 200.f;
@@ -78,6 +80,11 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	bool AreRequiredChestsOpened() const;
+
+	UFUNCTION()
+	void HandleChestState(ALY_MechanicBase* Mechanic, ELY_MechanicState NewState);
+
 	void UpdateVisualScale();
 	void UpdateWindEffects();
 	void RefreshOccupants();

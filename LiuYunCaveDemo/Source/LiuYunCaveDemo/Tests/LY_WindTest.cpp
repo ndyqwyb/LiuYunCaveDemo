@@ -9,6 +9,7 @@
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Mechanics/LY_WindField.h"
+#include "Mechanics/LY_Chest.h"
 #include "Player/LY_PlayerCharacter.h"
 #include "Player/LY_InteractComponent.h"
 
@@ -69,14 +70,29 @@ bool FLYWindTest::RunTest(const FString&)
 		Field->OnConstruction(Field->GetActorTransform());
 	}
 	auto* Player = World->SpawnActor<ALY_PlayerCharacter>(FVector(0,0,710), FRotator::ZeroRotator);
+	auto* First = World->SpawnActor<ALY_Chest>(FVector(3000,0,0), FRotator::ZeroRotator);
+	auto* Last = World->SpawnActor<ALY_Chest>(FVector(3500,0,0), FRotator::ZeroRotator);
+	Field->RequiredChests = {Last, First};
+	auto* FreeField = World->SpawnActor<ALY_WindField>(FVector(6000,0,0), FRotator::ZeroRotator);
+	auto* AlreadyOpened = World->SpawnActor<ALY_WindField>(FVector(8000,0,0), FRotator::ZeroRotator);
+	AlreadyOpened->RequiredChests = {First};
 	World->SetBegunPlay(true);
+	FreeField->DispatchBeginPlay();
+	TestTrue(TEXT("Empty list activates on start"), FreeField->bIsActive);
+	First->DispatchBeginPlay();
+	First->Unlock();
+	First->Open();
+	AlreadyOpened->DispatchBeginPlay();
+	TestTrue(TEXT("Previously opened chest counts"), AlreadyOpened->bIsActive);
 	Field->DispatchBeginPlay();
+	Last->DispatchBeginPlay();
 	Player->DispatchBeginPlay();
 	auto* Move = Player->GetCharacterMovement();
 	Move->bRunPhysicsWithNoController = true;
 	Move->GravityScale = 1.25f;
 	Move->AirControl = .27f;
 	Move->BrakingDecelerationFalling = 77.f;
+	Move->RotationRate.Yaw = 475.;
 	auto Step = [Move, World](int Frames, float Direction)
 	{
 		for (int i = 0; i < Frames; ++i)
@@ -89,9 +105,15 @@ bool FLYWindTest::RunTest(const FString&)
 	TestTrue(TEXT("Inactive hides column"), Column && Column->bHiddenInGame);
 	TestFalse(TEXT("Initially inactive"), Player->bIsInWindField);
 	Field->SetFieldActive(true);
+	TestFalse(TEXT("Cannot bypass unopened chest"), Field->bIsActive);
+	Last->Unlock();
+	TestFalse(TEXT("Unsealing alone does not activate"), Field->bIsActive);
+	Last->Open();
+	TestTrue(TEXT("Opening last required chest activates field"), Field->bIsActive);
 	TestTrue(TEXT("Active shows particles"), FX && !FX->bHiddenInGame);
 	TestTrue(TEXT("Active shows column"), Column && !Column->bHiddenInGame);
 	TestTrue(TEXT("Activate around player"), Player->bIsInWindField);
+	TestEqual(TEXT("Wind turn rate"), Move->RotationRate.Yaw, double(Player->WindTurnRate));
 	TestTrue(TEXT("Suppress prompts"), Player->InteractComponent->IsWindSuppressed());
 	Step(30, 1);
 	TestEqual(TEXT("Horizontal limit"), Move->Velocity.Size2D(), 200.0);
@@ -100,6 +122,7 @@ bool FLYWindTest::RunTest(const FString&)
 	TestTrue(TEXT("Shutdown stops particles"), FX && FX->bHiddenInGame && !FX->IsActive());
 	TestTrue(TEXT("Shutdown hides column"), Column && Column->bHiddenInGame);
 	TestFalse(TEXT("Mid-flight shutdown"), Player->bIsInWindField);
+	TestEqual(TEXT("Restore previous turn rate"), Move->RotationRate.Yaw, 475.);
 	TestFalse(TEXT("Restore interaction"), Player->InteractComponent->IsWindSuppressed());
 	Player->SetActorLocation(FVector(350,350,1000));
 	Field->SetFieldActive(true);
