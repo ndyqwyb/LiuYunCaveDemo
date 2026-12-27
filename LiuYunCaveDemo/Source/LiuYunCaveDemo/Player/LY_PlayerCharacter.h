@@ -96,7 +96,33 @@ public:
 	UFUNCTION(BlueprintPure, Category = "LY|Interact")
 	ULY_InteractComponent* GetInteractComponent() const { return InteractComponent; }
 
+	void TrackWindField(class ALY_WindField* Field);
+	void UntrackWindField(ALY_WindField* Field);
+	virtual void Jump() override;
+
+	UPROPERTY(BlueprintReadOnly, Category="LY|Wind")
+	bool bIsInWindField = false;
+
 private:
+	bool bIsWindHovering = false;
+	float SavedWalkSpeed = 0.f;
+	TArray<TWeakObjectPtr<ALY_WindField>> NearbyFields;
+	void EnterWindField(ALY_WindField* Field);
+	void ExitWindField(ALY_WindField* Field);
+	void ApplyWindVelocity(float DeltaSeconds);
+
+	UPROPERTY(Transient)
+	TObjectPtr<ALY_WindField> WindField;
+
+	float SavedGravity = 0.f;
+	float SavedAirControl = 0.f;
+	float SavedBraking = 0.f;
+	float EntryVelocityZ = 0.f;
+	float WindTime = 0.f;
+
+	UFUNCTION()
+	void UpdateWindMovement(float DeltaSeconds, FVector OldLocation, FVector OldVelocity);
+
 	/** E 键回调：交给交互组件去判断当前目标并执行 */
 	void OnInteractPressed();
 	void SelectPreviousOption();

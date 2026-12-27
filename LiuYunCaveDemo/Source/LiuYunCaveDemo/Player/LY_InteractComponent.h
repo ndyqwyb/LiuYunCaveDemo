@@ -69,6 +69,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category="LY|Interact")
 	void CycleOption(int32 Direction);
 
+	void SetWindSuppressed(bool bSuppressed);
+	bool IsWindSuppressed() const { return bWindSuppressed; }
+
 	// ---------------- 可调参数 ----------------
 
 	/** 交互距离 (uu)，以玩家为基准。250~350 之间：太小够不到，太大能隔墙交互 */
@@ -136,6 +139,8 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	bool bWindSuppressed = false;
+
 	/** Timer 回调：探测 + 调试绘制 */
 	void HandleTraceTick();
 

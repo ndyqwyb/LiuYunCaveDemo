@@ -188,3 +188,30 @@
 - **编辑与验证** 升降和发光由蓝图时间轴与曲线控制，五层火焰可在 Niagara 和材质实例中调整。UE 蓝图实例已验证点亮、熄灭和再次点亮。
 
 ![测试关卡中的青玉火焰方碑，点亮后莲座与鼓身分层悬浮](Images/M4_5_FirePillar_LotusWick.png)
+
+### 2026-12-27 · M7a-1～2 双向风场
+
+- **定稿** 风场按胶囊中心进入圆柱判定，半空可接住。上升限水平速度 200，悬停恢复原速。柱内禁止跳跃与交互，隐藏交互提示。动画蓝图后续用 `bIsInWindField` 切到单一 `WindFloat` 状态，先复用 Fall。
+- **实现** `ALY_WindField` 默认关闭，`FieldRadius` 和 `ColumnHeight` 同时控制检测、编辑器预览和 `ColumnVisuals` 缩放。表现组件按半径 100、高 100、底面中心为原点挂到该节点。预留可选 `ActivationCamera`，M7c 再接四箱激活与切镜。
+- **验证** UE 5.5 编译及 `LiuYun.Wind.RoundTrip` 独立场景自动化测试通过，覆盖圆柱边界、半空进入、限速、悬停、双向落地、关闭和销毁。尚未进行 PIE 验收。
+- **下一步** M7a-3 风场蓝图与白盒通行测试。正式关卡尚未修改。
+
+### 2026-12-27 · M7a-3 风场白盒蓝图
+
+- **蓝图** `/Game/Mechanics/WindField/BP_LY_WindField` 无实体底座。`ColumnVisuals` 下的 `SM_WindColumn` 使用双面半透明青碧材质 `M_LY_WindColumn_Debug`，无碰撞、无投影。编辑器显示圆柱方便摆放，运行时父类负责按激活状态显隐。
+- **验证** UE 5.5 编译通过。自动化测试 `LiuYun.Wind.RoundTrip` 已改为加载蓝图实例，尺寸联动、显隐、碰撞、双向通行通过。未改测试关卡，待手动摆放并勾选 Is Active 做 PIE 验收。
+- **后续表现** 保留悬空气流，考虑轻微遮蔽背景的风雾、随机出现的白色风线和带环境色的高光。本轮只用半透明圆柱。
+
+### 2026-12-27 · M7a 气流表现 A、B
+
+- 风场蓝图的 SM_WindColumn 改用 `MI_LY_WindColumn`。主材质 `M_LY_WindColumn` 以封闭圆柱背面计算视线在风场内的长度，结合场景深度裁切，呈现灰白薄雾、上升青蓝光带与顶底渐隐。保留封闭网格用于计算俯视范围。
+- 实例参数 `Density` 0.17、`BandStrength` 0.5，`UseSceneColor` 默认开启，`EnvironmentMix` 与 `Shimmer` 控制环境色和扰动。材质 `TopFade` 默认 400 cm，与当前视觉延伸一致，两个参数可独立调整。
+- 已检查测试关卡柱内、柱外渲染，`LiuYun.Wind.RoundTrip` 通过。待 PIE 体验，Niagara 白色风线与微粒留到 C、D。
+- **上升感调整** 风雾 SlowSpeed 改为 360，光带 FastSpeed 改为 1090 uu/s。增加错时上升、上端明亮下端渐隐的青蓝光带，保持原有雾浓度与角色升速。
+- **光带调整** 上版分段高亮移动过快、形似实体。改成三道贯穿风柱的浅蓝白透光带，保留顶底渐隐，仅对雾纹和光带明暗做缓慢上移。SlowSpeed 160，FastSpeed 365，BandStrength 0.115，EnvironmentMix 0.42。
+
+### 2026-12-27 · M7a 气流表现 C、D
+
+- `BP_LY_WindField` 新增 `WindParticles` 组件。轻量 Niagara 系统 `NS_LY_WindField` 中的 WindStreaks、SoftWisps、WindDust 分别控制细白风线、柔和风丝和青白微粒。各自材质提供 Tint 和 Strength，保留 A、B 的浅色透光带。
+- 粒子用局部空间，挂在 ColumnVisuals 下，按默认半径 400、高度 1450 归一化，随实例范围一起缩放。默认每秒生成 7 条细风线、2 条风丝和 11 个微粒。风场关闭时立即停用，开启时重新激活。
+- UE 5.5 编译、LiuYun.Wind.RoundTrip 自动化测试通过。独立游戏测试关卡检查柱内外、关闭和重开，待玩家 PIE 体验。

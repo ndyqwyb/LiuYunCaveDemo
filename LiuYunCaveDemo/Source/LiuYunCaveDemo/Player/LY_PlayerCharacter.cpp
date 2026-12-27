@@ -1,6 +1,7 @@
 // LY_PlayerCharacter.cpp
 
 #include "Player/LY_PlayerCharacter.h"
+#include "Mechanics/LY_WindField.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -25,6 +26,7 @@ ALY_PlayerCharacter::ALY_PlayerCharacter()
 void ALY_PlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	OnCharacterMovementUpdated.AddDynamic(this, &ALY_PlayerCharacter::UpdateWindMovement);
 	InteractComponent->OnInteractOptionsChanged.AddUniqueDynamic(this, &ALY_PlayerCharacter::ShowInteractOptions);
 	InteractComponent->OnInteractPerformed.AddUniqueDynamic(this, &ALY_PlayerCharacter::OnOptionPerformed);
 
@@ -62,6 +64,7 @@ void ALY_PlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		OptionsWidget->RemoveFromParent();
 		OptionsWidget = nullptr;
 	}
+	ExitWindField(WindField);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -88,9 +91,17 @@ void ALY_PlayerCharacter::ApplyLYTuning()
 {
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
-		Movement->MaxWalkSpeed = LYMaxWalkSpeed;
+		if (bIsInWindField)
+		{
+			SavedWalkSpeed = LYMaxWalkSpeed;
+			SavedAirControl = LYAirControl;
+		}
+		else
+		{
+			Movement->MaxWalkSpeed = LYMaxWalkSpeed;
+			Movement->AirControl = LYAirControl;
+		}
 		Movement->JumpZVelocity = LYJumpZVelocity;
-		Movement->AirControl = LYAirControl;
 		Movement->BrakingDecelerationWalking = LYBrakingDecelerationWalking;
 	}
 
@@ -152,4 +163,102 @@ void ALY_PlayerCharacter::OnOptionPerformed(AActor* Target)
 	{
 		OptionsWidget->ConfirmSelection();
 	}
+}
+
+void ALY_PlayerCharacter::Jump()
+{
+	if (!bIsInWindField) Super::Jump();
+}
+
+// A box overlap only registers a candidate. Crossing its corners never lifts the player.
+void ALY_PlayerCharacter::TrackWindField(ALY_WindField* Field)
+{
+	NearbyFields.AddUnique(Field);
+	if (!bIsInWindField && Field->ContainsCenter(GetActorLocation(), false))
+		EnterWindField(Field);
+}
+
+void ALY_PlayerCharacter::UntrackWindField(ALY_WindField* Field)
+{
+	NearbyFields.Remove(Field);
+	ExitWindField(Field);
+}
+
+void ALY_PlayerCharacter::EnterWindField(ALY_WindField* Field)
+{
+	if (!IsValid(Field) || !Field->bIsActive || WindField == Field) return;
+	ExitWindField(WindField);
+	WindField = Field;
+	bIsInWindField = true;
+	InteractComponent->SetWindSuppressed(true);
+	StopJumping();
+
+	auto* Move = GetCharacterMovement();
+	SavedWalkSpeed = Move->MaxWalkSpeed;
+	SavedGravity = Move->GravityScale;
+	SavedAirControl = Move->AirControl;
+	SavedBraking = Move->BrakingDecelerationFalling;
+	Move->GravityScale = 0.f;
+	Move->AirControl = 1.f;
+	Move->BrakingDecelerationFalling = 1200.f;
+	Move->SetMovementMode(MOVE_Falling);
+	// 限制入柱下冲，避免高速坠落时穿过底面。
+	EntryVelocityZ = FMath::Clamp<float>(Move->Velocity.Z, -Field->RiseSpeed, Field->RiseSpeed);
+	WindTime = 0.f;
+	ApplyWindVelocity(0.f);
+}
+
+void ALY_PlayerCharacter::ExitWindField(ALY_WindField* Field)
+{
+	if (!bIsInWindField || WindField != Field) return;
+	auto* Move = GetCharacterMovement();
+	Move->MaxWalkSpeed = SavedWalkSpeed;
+	Move->GravityScale = SavedGravity;
+	Move->AirControl = SavedAirControl;
+	Move->BrakingDecelerationFalling = SavedBraking;
+	Move->Velocity.Z = FMath::Min(0.0, Move->Velocity.Z);
+	WindField = nullptr;
+	bIsInWindField = false;
+	InteractComponent->SetWindSuppressed(false);
+	bIsWindHovering = false;
+}
+
+// 跟随角色移动组件的实际更新，避免依赖两个 Actor 的 Tick 顺序。
+void ALY_PlayerCharacter::UpdateWindMovement(float DeltaSeconds, FVector, FVector)
+{
+	if (bIsInWindField)
+	{
+		if (IsValid(WindField) && WindField->bIsActive && WindField->ContainsCenter(GetActorLocation(), true))
+		{
+			ApplyWindVelocity(DeltaSeconds);
+			return;
+		}
+		ExitWindField(WindField);
+	}
+	for (const auto& WeakField : NearbyFields)
+	{
+		ALY_WindField* Field = WeakField.Get();
+		if (Field && Field->bIsActive && Field->ContainsCenter(GetActorLocation(), false))
+		{
+			EnterWindField(Field);
+			return;
+		}
+	}
+}
+
+void ALY_PlayerCharacter::ApplyWindVelocity(float DeltaSeconds)
+{
+
+	auto* Move = GetCharacterMovement();
+	if (Move->IsMovingOnGround()) Move->SetMovementMode(MOVE_Falling);
+	const double Remaining = WindField->GetCeilingWorldZ() - GetActorLocation().Z;
+	const float Tolerance = WindField->CeilingTolerance;
+	bIsWindHovering = Remaining <= (bIsWindHovering ? 2.f * Tolerance : Tolerance);
+	Move->MaxWalkSpeed = bIsWindHovering ? SavedWalkSpeed :
+		FMath::Min(SavedWalkSpeed, WindField->RisingHorizontalSpeed);
+	Move->Velocity = Move->Velocity.GetClampedToMaxSize2D(Move->MaxWalkSpeed);
+	WindTime += DeltaSeconds;
+	const float Speed = FMath::Lerp(EntryVelocityZ, WindField->RiseSpeed, WindField->EntryBlendTime > 0.f ?
+		FMath::Min(WindTime / WindField->EntryBlendTime, 1.f) : 1.f);
+	Move->Velocity.Z = bIsWindHovering ? 0.f : Speed;
 }

@@ -99,9 +99,16 @@ AActor* ULY_InteractComponent::RefreshInteractTarget()
 	return NewTarget;
 }
 
+void ULY_InteractComponent::SetWindSuppressed(bool bSuppressed)
+{
+	bWindSuppressed = bSuppressed;
+	if (bSuppressed) SetInteractTarget(nullptr);
+}
+
 AActor* ULY_InteractComponent::DoTrace()
 {
 	LastTraceHit = nullptr;
+	if (bWindSuppressed) return nullptr;
 
 	UWorld* World = GetWorld();
 	AActor* Owner = GetOwner();
@@ -241,7 +248,7 @@ bool ULY_InteractComponent::TryInteract()
 	AActor* Target = CurrentInteractTarget.Get();
 	AActor* Interactor = GetOwner();
 
-	if (!Target || !Interactor)
+	if (bWindSuppressed || !Target || !Interactor)
 	{
 		return false;
 	}
