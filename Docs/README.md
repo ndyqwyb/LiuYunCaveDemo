@@ -19,11 +19,17 @@
 
 ## 技术亮点
 
-### 1. GameFlowManager · 按业务拆分关卡管理职责
+### 1. GameFlowManager · 总控与当前关卡规则解耦合化
 
-每张地图放置一个 [`BP_LY_GameFlowManager`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/GameFlow/LY_GameFlowManager.cpp)。总控统一管理六个功能组件的生命周期，宝箱收集与主线任务各自维护进度，其余组件订阅对应的进度事件。
+最初我打算把这张地图的任务顺序、开箱数量、风场解锁和终点判定都写进 [`GameFlowManager`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/GameFlow/LY_GameFlowManager.cpp)。设计测试关卡时，我发现这会让总控依赖整张地图的布局，使总控的可迁移性和可复用性就会为0。**如果只想验证开箱后能否乘风上升，为什么还要把前面几座岛的任务和机关都配齐？**
 
-**业务依赖关系**　下层组件使用上层组件提供的状态和事件。在 UE 中，六个组件都直接挂载于总控 Actor。
+我分三步把具体关卡的规则移到了各自负责的对象中。
+
+1. **任务顺序交给地图配置。** 每张地图在 `ObjectiveComponent` 的 `Objectives` 数组中编排任务。测试关卡从 7 项扩到 8 项时，直接在末尾追加“进入终点门”，总控无需识别平台编号或任务名称。
+2. **解锁规则交给机关。** “累计开了四个宝箱”和“指定的四个宝箱都已打开”是两个不同的条件。[风场](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Mechanics/LY_WindField.cpp)和[终点门](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Puzzle/LY_ExitGatePuzzle.cpp)各自监听 `RequiredChests` 中的宝箱。按正式关卡设计，风场要求 1～4 号箱，终点门要求全部五箱。即使玩家先开了 5 号箱，也不能替代缺少的 4 号箱。
+3. **通关判定与结算分开。** 五箱开齐只解除门的阻挡。玩家进门后，终点门才报告谜题完成。主线完成最后一项任务后广播 `OnAllObjectivesCompleted`，[结算组件](../LiuYunCaveDemo/Source/LiuYunCaveDemo/GameFlow/LY_CompletionComponent.cpp)收到事件再显示通关界面。
+
+**总控保留跨关卡通用的职责。** 六个组件都挂在总控 Actor 上，继承 [`ULY_GameFlowComponent`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/GameFlow/LY_GameFlowComponent.h)。总控按地图配置启用组件，统一校验依赖、初始化、同步初始状态和启动流程，退出时逆序清理。下面按业务依赖展示各组件的分工。
 
 ```text
 BP_LY_GameFlowManager
@@ -35,7 +41,8 @@ BP_LY_GameFlowManager
     └── CompletionComponent      全部任务完成后触发通关结算
 ```
 
-- **统一生命周期**　六个组件都继承 [`ULY_GameFlowComponent`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/GameFlow/LY_GameFlowComponent.h)。总控校验依赖、初始化已启用的组件，下一帧统一同步初始状态，再启动流程，退出时逆序清理。测试地图可以只启用宝箱进度和宝箱指引，无需配置整条主线。
+拆分后，测试地图只需给风场绑定一个可开启的宝箱，就能验证解锁和上升。如果还想看宝箱指引，在总控启用宝箱进度和宝箱指引，登记该宝箱并勾选指引即可。两种测试都无需配置主线。
+
 - **两套指引共用显示逻辑**　宝箱指引根据玩家位置选取附近的可开宝箱，主线指引从当前任务读取目标。两者都通过本地 `PlayerController` 和 [`LY_GuideProjection`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/GameFlow/LY_GuideProjection.h) 将世界坐标投影到屏幕，再由 [`ULY_GuideWidget`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Player/LY_GuideWidget.cpp) 统一处理图标定位和屏外箭头。角色类无需管理指引 UI。
 - **主线指引配置自由**　`GuideTarget` 可自由指定任意场景 `AActor`，指引位置为目标世界坐标加上 `GuideOffset`。例如，任务要求解开一组方碑，指引可以落在操控台上方，也可以指向独立信标。目标留空时，任务仍可正常推进。
 
@@ -56,7 +63,7 @@ ULY_ObjectiveCondition
 **谜题的继承关系**　`PuzzleSolved` 持有一个 [`ALY_Puzzle`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Puzzle/LY_Puzzle.h) 引用。各类谜题自行判定成功，通过基类提供统一的完成状态和事件。
 
 ```text
-ALY_Puzzle
+ALY_Puzzle (公共PuzzleSolved接口）
 ├── ALY_TutorialPuzzleManager    教学方碑
 ├── ALY_SequencePuzzleManager    多轮顺序挑战
 ├── ALY_ToggleRingPuzzleManager  环形联动谜题
@@ -66,28 +73,27 @@ ALY_Puzzle
 - **只监听当前任务**　任务激活时先调用 `IsSatisfied()` 检查现状，未达成才调用 `StartListening()`。条件达成后通过 `NotifySatisfied()` 通知上层，由子任务组件调用 `StopListening()` 解除订阅、记录进度并推进下一项。整个过程无需逐帧轮询。
 - **两类泛用化扩展方式**　新增谜题时，继承 `ALY_Puzzle` 即可复用 [`PuzzleSolved`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/GameFlow/LY_PuzzleObjectiveConditions.cpp)。新增一类完成判定时，可用 C++ 或蓝图扩展 [`ULY_ObjectiveCondition`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/GameFlow/LY_ObjectiveCondition.h)，无需在主线推进逻辑里增加类型分支。
 
-### 3. 低耦合的机关与解谜系统
+### 3. 解谜系统 · 管理器低耦合化编排规则，机关执行指令并回报结果
 
-**统一交互接口**　[玩家交互组件](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Player/LY_InteractComponent.cpp)通过 [`ILY_Interactable`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Mechanics/LY_Interactable.h) 查询交互资格、切换高亮、获取选项并执行操作。宝箱的单键开启和操控台的双向旋转共用一套输入与提示逻辑，具体行为由各机关实现。
+**管理器持有一组机关的引用，向它们下发指令，同时订阅它们的事件。** 机关只负责自身行为，通过 UE 多播委托报告玩家输入或动作完成。这样，方碑无需知道自己属于哪种谜题，光桥也无需知道平台下一步要转向哪里。
+
+[玩家交互组件](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Player/LY_InteractComponent.cpp)通过 [`ILY_Interactable`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Mechanics/LY_Interactable.h) 把交互交给玩家选中的[方碑](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Mechanics/LY_FirePillar.cpp)。方碑可以自行点亮，也可以只上报点击，把决定权交给管理器。
+
+| 谁管理 | 管理器监听什么 | 管理器如何控制方碑 |
+| --- | --- | --- |
+| [教学谜题管理器](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Puzzle/LY_TutorialPuzzleManager.cpp) | 单根方碑的 `OnLitChanged` | 方碑自行点亮，管理器只观察亮灭状态并判定完成 |
+| [顺序挑战管理器](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Puzzle/LY_SequencePuzzleManager.cpp) | 五根方碑的 `OnPillarPressed` | 演示时锁定输入并依次点亮方碑，答题时接管点击判定，控制亮灯反馈 |
+| [环形谜题管理器](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Puzzle/LY_ToggleRingPuzzleManager.cpp) | 六根方碑的 `OnPillarPressed` | 只允许点击暗碑，按数组顺序找到左右邻碑，点亮自身、翻转邻碑，再更新可交互集合 |
+
+**同一次解谜完成，可以有多个监听者。** 环形谜题全亮时，管理器广播 `OnPuzzleSolved`。当前任务的 `PuzzleSolved` 条件收到事件后通知主线推进。挂在谜题管理器上的[奖励组件](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Puzzle/LY_PuzzleRewardComponent.cpp)则负责解封宝箱和操控台。
 
 ```text
-ALY_MechanicBase（继承 AActor，实现 ILY_Interactable）
-├── ALY_Chest            宝箱，解封后可开启
-├── ALY_BridgeConsole    操控台，选择顺时针或逆时针旋转
-└── ALY_FirePillar       火焰方碑，可自行点亮、上报点击或锁定交互
+旋转桥谜题上下级：
+操控台   ── RotateStep(方向) ─────────────────────→ 旋转平台
+旋转平台 ── Retract / GrowIn ─────────────────────→ 各段光桥
 ```
 
-**一套方碑，三种玩法**　[火焰方碑](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Mechanics/LY_FirePillar.cpp)封装交互、封印和亮灭表现。谜题管理器通过委托订阅方碑事件，决定一次点击如何影响整组机关。
-
-| 玩法 | 管理器监听的事件 | 规则由管理器实现 |
-| --- | --- | --- |
-| [教学方碑](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Puzzle/LY_TutorialPuzzleManager.cpp) | 亮灭状态变化 | 方碑点亮即完成 |
-| [顺序挑战](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Puzzle/LY_SequencePuzzleManager.cpp) | 玩家点击方碑 | 逐次核对目标序列，限时内全部正确才通过本轮 |
-| [环形谜题](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Puzzle/LY_ToggleRingPuzzleManager.cpp) | 玩家点击暗碑 | 点亮自身并翻转左右邻碑，六碑全亮时完成。邻接关系由数组顺序和取模运算确定，可独立调整场景布局 |
-
-**奖励通过组件复用**　三种谜题都挂载 [`ULY_PuzzleRewardComponent`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Puzzle/LY_PuzzleRewardComponent.cpp)。顺序挑战按轮次解封宝箱，教学和环形谜题在解谜完成后解锁对应机关。奖励镜头被重生打断时，组件仍会兑现奖励，并通过状态标记防止重复发放。
-
-**旋转平台与光桥独立协作**　[旋转平台](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Mechanics/LY_RotatingBridge.cpp)通过 `BridgeSteps` 配置每个朝向连接的[光桥](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Mechanics/LY_LightPath.cpp)，每段光桥自行管理显隐动画与通行碰撞。平台收齐所有收桥完成事件后才旋转，到位后再展开新路径。即使动画时长为零、第一段桥立即回调，平台也会等本批桥段全部登记完毕再判断能否旋转。
+[操控台](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Mechanics/LY_BridgeConsole.cpp)只需指定目标平台。[旋转平台](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Mechanics/LY_RotatingBridge.cpp)通过 `BridgeSteps` 配置每个朝向关联的桥段，负责“收桥 → 旋转 → 伸桥”的顺序。每段[光桥](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Mechanics/LY_LightPath.cpp)自行管理显隐动画与通行碰撞。
 
 ### 4. 数据驱动的多阶段顺序谜题
 
@@ -101,7 +107,7 @@ ALY_MechanicBase（继承 AActor，实现 ILY_Interactable）
 ```
 
 - **难度与演出参数**　通过 [`UDataAsset`](../LiuYunCaveDemo/Source/LiuYunCaveDemo/Puzzle/LY_PuzzleConfigDataAsset.h) 配置三轮各自的序列长度和时限，以及方碑闪烁时长、演示间隔与随机开关。启动前校验方碑编号、重复引用和参数范围。
-- **无重复随机序列**　启用随机模式时，采用部分 Fisher–Yates 洗牌。每次从尚未选中的方碑中随机取一根，交换到当前序列位置。生成长度为 K 的序列只需 K 次抽取，同一轮不会重复选中方碑。
+- **无重复随机序列**　启用随机模式时，采用 Fisher–Yates 洗牌。数组从后往前依次抽一个 1 到 i 之间的角标进行交换。生成长度为 K 的序列只需 K 次抽取，同一轮不会重复选中方碑。
 - **判定与 UI 刷新分离**　`FTimerManager` 分别调度演示、超时判定和倒计时显示。HUD 每 0.1 秒刷新一次，玩家点击时直接读取超时计时器的剩余时间，避免临界时刻根据上一帧的显示值误判。
 
 ## 我负责的部分
