@@ -83,31 +83,6 @@ TArray<int32> ULY_ChestComponent::GetOpenedChestIDs() const
 	return Result;
 }
 
-int32 ULY_ChestComponent::GetRequiredChestCount() const
-{
-	int32 Count = 0;
-	for (const auto& Pair : Registry)
-	{
-		if (Pair.Value.bRequiredForCompletion) ++Count;
-	}
-	return Count;
-}
-
-int32 ULY_ChestComponent::GetOpenedRequiredChestCount() const
-{
-	int32 Count = 0;
-	for (int32 ID : OpenedIDs)
-	{
-		if (Registry.FindChecked(ID).bRequiredForCompletion) ++Count;
-	}
-	return Count;
-}
-
-bool ULY_ChestComponent::AreAllRequiredChestsOpened() const
-{
-	return bSynced && GetOpenedRequiredChestCount() == GetRequiredChestCount();
-}
-
 FString ULY_ChestComponent::GetDebugSummary() const
 {
 	if (!bSynced) return TEXT("Waiting for initial state");
@@ -122,8 +97,8 @@ FString ULY_ChestComponent::GetDebugSummary() const
 		return IDs.IsEmpty() ? FString(TEXT("-")) :
 			FString::JoinBy(IDs, TEXT(", "), [](int32 ID) { return FString::FromInt(ID); });
 	};
-	return FString::Printf(TEXT("%d/%d  |  Required %d/%d\n  Opened %s  |  Available %s  |  Locked %s"),
-		GetOpenedChestCount(), GetTotalChestCount(), GetOpenedRequiredChestCount(), GetRequiredChestCount(),
+	return FString::Printf(TEXT("%d/%d\n  Opened %s  |  Available %s  |  Locked %s"),
+		GetOpenedChestCount(), GetTotalChestCount(),
 		*List(OpenedIDs.Array()), *List(MoveTemp(Available)), *List(MoveTemp(Locked)));
 }
 

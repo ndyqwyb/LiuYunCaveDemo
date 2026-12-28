@@ -22,10 +22,6 @@ struct LIUYUNCAVEDEMO_API FLY_RegisteredChest
 	/** 仅在解封且未开启期间参与最近目标选择。 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="LY|Chest")
 	bool bEnableGuide = true;
-
-	/** 关闭时仍记录开箱进度，可独立选择是否指引。 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="LY|Chest")
-	bool bRequiredForCompletion = true;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FLY_ChestStateChanged, int32, ChestID, ALY_Chest*, ChestActor, ELY_MechanicState, CurrentState);
@@ -70,16 +66,6 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="LY|Chest")
 	ALY_Chest* GetChestByID(int32 ChestID) const;
-
-	UFUNCTION(BlueprintPure, Category="LY|Chest")
-	int32 GetRequiredChestCount() const;
-
-	UFUNCTION(BlueprintPure, Category="LY|Chest")
-	int32 GetOpenedRequiredChestCount() const;
-
-	/** 有效登记表中所有宝箱均为可选时，宝箱条件自动满足。 */
-	UFUNCTION(BlueprintPure, Category="LY|Chest")
-	bool AreAllRequiredChestsOpened() const;
 
 	const TMap<int32, FLY_RegisteredChest>& GetRegistry() const { return Registry; }
 

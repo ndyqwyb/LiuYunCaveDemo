@@ -23,6 +23,7 @@ FString ULY_ChestGuideComponent::ValidateConfiguration() const
 
 void ULY_ChestGuideComponent::InitializeFlow()
 {
+	GetFlowManager()->OnGuideVisibilityChanged.AddUObject(this, &ULY_ChestGuideComponent::UpdateTick);
 	Chests = CastChecked<ULY_ChestComponent>(GetFlowManager()->GetFlowComponent(ELY_FlowFeature::Chests));
 	Chests->OnChestStateChanged.AddUniqueDynamic(this, &ULY_ChestGuideComponent::HandleChestChanged);
 }
@@ -59,7 +60,9 @@ void ULY_ChestGuideComponent::HandleChestChanged(int32 ChestID, ALY_Chest* Chest
 
 void ULY_ChestGuideComponent::UpdateTick()
 {
-	SetComponentTickEnabled(bStarted && !Candidates.IsEmpty());
+	const bool bHidden = GetFlowManager()->AreGuidesSuppressed();
+	SetComponentTickEnabled(bStarted && !Candidates.IsEmpty() && !bHidden);
+	if (bHidden && Guide) Guide->SetVisibility(ESlateVisibility::Collapsed);
 	if (Candidates.IsEmpty()) HideMarker();
 }
 
@@ -67,7 +70,7 @@ void ULY_ChestGuideComponent::HideMarker()
 {
 	TargetID = INDEX_NONE;
 	Displayed.Reset();
-	if (Guide && Guide->IsVisible())
+	if (Guide)
 	{
 		Guide->ResetReveal();
 		Guide->SetVisibility(ESlateVisibility::Collapsed);
@@ -167,6 +170,7 @@ FString ULY_ChestGuideComponent::GetDebugSummary() const
 
 void ULY_ChestGuideComponent::ShutdownFlow()
 {
+	GetFlowManager()->OnGuideVisibilityChanged.RemoveAll(this);
 	bStarted = false;
 	SetComponentTickEnabled(false);
 	if (IsValid(Chests)) Chests->OnChestStateChanged.RemoveDynamic(this, &ULY_ChestGuideComponent::HandleChestChanged);

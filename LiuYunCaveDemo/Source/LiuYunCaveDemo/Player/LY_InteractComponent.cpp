@@ -108,7 +108,7 @@ void ULY_InteractComponent::SetWindSuppressed(bool bSuppressed)
 AActor* ULY_InteractComponent::DoTrace()
 {
 	LastTraceHit = nullptr;
-	if (bWindSuppressed) return nullptr;
+	if (bWindSuppressed || bGameplaySuppressed) return nullptr;
 
 	UWorld* World = GetWorld();
 	AActor* Owner = GetOwner();
@@ -248,7 +248,7 @@ bool ULY_InteractComponent::TryInteract()
 	AActor* Target = CurrentInteractTarget.Get();
 	AActor* Interactor = GetOwner();
 
-	if (bWindSuppressed || !Target || !Interactor)
+	if (bWindSuppressed || bGameplaySuppressed || !Target || !Interactor)
 	{
 		return false;
 	}
@@ -299,4 +299,10 @@ void ULY_InteractComponent::LogRejectedHit(AActor* HitActor, const TCHAR* Reason
 	LastRejectedLogged = HitActor;
 
 	UE_LOG(LogLYInteraction, Warning, TEXT("[交互] 射线打在 %s 上，但没成为目标：%s"), *HitActor->GetName(), Reason);
+}
+
+void ULY_InteractComponent::SetGameplaySuppressed(bool bSuppressed)
+{
+	bGameplaySuppressed = bSuppressed;
+	if (bSuppressed) SetInteractTarget(nullptr);
 }

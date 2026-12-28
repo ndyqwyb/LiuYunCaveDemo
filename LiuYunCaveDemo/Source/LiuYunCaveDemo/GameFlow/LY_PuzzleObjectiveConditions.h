@@ -6,18 +6,17 @@
 #include "LY_PuzzleObjectiveConditions.generated.h"
 
 class ALY_SequencePuzzleManager;
-class ALY_ToggleRingPuzzleManager;
-class ALY_TutorialPuzzleManager;
+class ALY_Puzzle;
 
-/** 指定教学方碑谜题已完成。 */
-UCLASS(BlueprintType, EditInlineNew, meta=(DisplayName="Tutorial Solved"))
-class LIUYUNCAVEDEMO_API ULY_Condition_TutorialSolved : public ULY_ObjectiveCondition
+/** 任意谜题完成。可指定 ALY_Puzzle 的 C++ 或蓝图子类实例。 */
+UCLASS(BlueprintType, EditInlineNew, meta=(DisplayName="Puzzle Solved"))
+class LIUYUNCAVEDEMO_API ULY_Condition_PuzzleSolved : public ULY_ObjectiveCondition
 {
 	GENERATED_BODY()
 
 public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="LY|Objective")
-	TObjectPtr<ALY_TutorialPuzzleManager> Puzzle;
+	TObjectPtr<ALY_Puzzle> Puzzle;
 
 	virtual FString Validate_Implementation() const override;
 	virtual bool IsSatisfied_Implementation() const override;
@@ -47,44 +46,4 @@ public:
 private:
 	UFUNCTION()
 	void HandleStateChanged(ELY_PuzzleState State);
-};
-
-/** 顺序谜题所有轮次都已通过。 */
-UCLASS(BlueprintType, EditInlineNew, meta=(DisplayName="Sequence Completed"))
-class LIUYUNCAVEDEMO_API ULY_Condition_SequenceCompleted : public ULY_ObjectiveCondition
-{
-	GENERATED_BODY()
-
-public:
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="LY|Objective")
-	TObjectPtr<ALY_SequencePuzzleManager> Puzzle;
-
-	virtual FString Validate_Implementation() const override;
-	virtual bool IsSatisfied_Implementation() const override;
-	virtual void StartListening_Implementation() override;
-	virtual void StopListening_Implementation() override;
-
-private:
-	UFUNCTION()
-	void HandleCompleted();
-};
-
-/** 指定环形方碑谜题已完成。 */
-UCLASS(BlueprintType, EditInlineNew, meta=(DisplayName="Ring Solved"))
-class LIUYUNCAVEDEMO_API ULY_Condition_RingSolved : public ULY_ObjectiveCondition
-{
-	GENERATED_BODY()
-
-public:
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="LY|Objective")
-	TObjectPtr<ALY_ToggleRingPuzzleManager> Puzzle;
-
-	virtual FString Validate_Implementation() const override;
-	virtual bool IsSatisfied_Implementation() const override;
-	virtual void StartListening_Implementation() override;
-	virtual void StopListening_Implementation() override;
-
-private:
-	UFUNCTION()
-	void HandleSolved();
 };

@@ -107,6 +107,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "LY|Interact")
 	ULY_InteractComponent* GetInteractComponent() const { return InteractComponent; }
 
+	virtual void FellOutOfWorld(const UDamageType& DamageType) override;
+	void SuspendGameplay();
+	void ResumeGameplay();
+
 	void TrackWindField(ALY_WindField* Field);
 	void UntrackWindField(ALY_WindField* Field);
 	virtual void Jump() override;
@@ -129,6 +133,7 @@ public:
 	float WindTurnRate = 140.f;
 
 private:
+	bool bGameplaySuspended = false;
 	bool bRunHeld = false;
 	void StartRunning();
 	void StopRunning();

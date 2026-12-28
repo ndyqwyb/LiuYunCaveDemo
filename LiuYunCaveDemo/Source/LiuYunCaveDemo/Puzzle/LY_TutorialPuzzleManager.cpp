@@ -23,11 +23,7 @@ void ALY_TutorialPuzzleManager::BeginPlay()
 
 void ALY_TutorialPuzzleManager::HandleLit(bool bLit)
 {
-	if (bLit && !bSolved)
-	{
-		bSolved = true;
-		OnSolved.Broadcast();
-	}
+	if (bLit) MarkPuzzleSolved();
 }
 
 void ALY_TutorialPuzzleManager::EndPlay(const EEndPlayReason::Type EndPlayReason)

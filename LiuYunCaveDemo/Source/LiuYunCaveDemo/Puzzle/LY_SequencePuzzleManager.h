@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Core/LY_Types.h"
-#include "GameFramework/Actor.h"
+#include "Puzzle/LY_Puzzle.h"
 #include "TimerManager.h"
 #include "LY_SequencePuzzleManager.generated.h"
 
@@ -22,7 +22,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FLY_ChallengeStarted, int32, Round
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FLY_SequenceProgress, int32, RemainingCount, int32, TargetCount);
 
 UCLASS(Blueprintable)
-class LIUYUNCAVEDEMO_API ALY_SequencePuzzleManager : public AActor
+class LIUYUNCAVEDEMO_API ALY_SequencePuzzleManager : public ALY_Puzzle
 {
 	GENERATED_BODY()
 
@@ -59,6 +59,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "LY|Puzzle")
 	bool StartPuzzle();
 
+	/** 仅中断尚未结算的本轮。 */
+	void InterruptRound();
+
 	UFUNCTION(BlueprintPure, Category = "LY|Puzzle")
 	float GetRemainingTime() const;
 
@@ -90,9 +93,6 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "LY|Puzzle")
 	FLY_SequenceEvent OnRoundSealed;
-
-	UPROPERTY(BlueprintAssignable, Category = "LY|Puzzle")
-	FLY_SequenceEvent OnPuzzleCompleted;
 
 protected:
 	virtual void BeginPlay() override;

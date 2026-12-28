@@ -27,27 +27,26 @@ bool FLYChestFlowTest::RunTest(const FString&)
 	{
 		return World->SpawnActor<ALY_Chest>(FVector(X, 0, 0), FRotator::ZeroRotator);
 	};
-	auto Entry = [](int32 ID, ALY_Chest* Actor, bool bGuide = true, bool bRequired = true)
+	auto Entry = [](int32 ID, ALY_Chest* Actor, bool bGuide = true)
 	{
 		FLY_RegisteredChest Row;
 		Row.ChestID = ID;
 		Row.ChestActor = Actor;
 		Row.bEnableGuide = bGuide;
-		Row.bRequiredForCompletion = bRequired;
 		return Row;
 	};
 	auto* Early = SpawnChest(500);
 	auto* DuringInit = SpawnChest(1000);
 	auto* Available = SpawnChest(1500);
 	auto* Unguided = SpawnChest(2000);
-	auto* Optional = SpawnChest(2500);
+	auto* Extra = SpawnChest(2500);
 	auto* Flow = World->SpawnActor<ALY_GameFlowManager>(FlowClass);
 	Flow->bEnableChests = true;
 	Flow->bEnableChestGuide = true;
 	auto* Progress = Flow->ChestComponent.Get();
 	auto* Guide = Flow->ChestGuideComponent.Get();
 	TestTrue(TEXT("Blueprint reuses the M6 guide widget"), Guide->GuideWidgetClass.Get() == WidgetClass);
-	Progress->RegisteredChests = {Entry(12, Early), Entry(8, Optional, true, false),
+	Progress->RegisteredChests = {Entry(12, Early), Entry(8, Extra),
 		Entry(5, Unguided, false), Entry(2, DuringInit), Entry(1, Available)};
 
 	World->SetBegunPlay(true);
@@ -61,14 +60,13 @@ bool FLYChestFlowTest::RunTest(const FString&)
 	Available->Unlock();
 	Available->DispatchBeginPlay();
 	Unguided->DispatchBeginPlay();
-	Optional->DispatchBeginPlay();
+	Extra->DispatchBeginPlay();
 	TestFalse(TEXT("Guide sleeps before initial sync"), Guide->IsComponentTickEnabled());
 	World->GetTimerManager().Tick(1.f / 60.f);
 	TestEqual(TEXT("Flow running"), Flow->FlowState, ELY_FlowState::Running);
 	TestFalse(TEXT("Progress is event driven"), Progress->PrimaryComponentTick.bCanEverTick);
 	TestEqual(TEXT("Sparse IDs count by registration"), Progress->GetTotalChestCount(), 5);
-	TestEqual(TEXT("Required count"), Progress->GetRequiredChestCount(), 4);
-	TestTrue(TEXT("Lookup by ID"), Progress->GetChestByID(8) == Optional);
+	TestTrue(TEXT("Lookup by ID"), Progress->GetChestByID(8) == Extra);
 	TestNull(TEXT("Missing ID"), Progress->GetChestByID(4));
 	TestFalse(TEXT("Missing ID is locked"), Progress->IsChestUnlocked(4));
 	TestTrue(TEXT("Initial sync includes both early opens"), Progress->GetOpenedChestIDs() == TArray<int32>{2, 12});
@@ -79,7 +77,6 @@ bool FLYChestFlowTest::RunTest(const FString&)
 	// 模拟在 PIE 运行时重排或清空编辑器中的配置，当前绑定和查询应保持一致。
 	Progress->RegisteredChests.Reset();
 	TestTrue(TEXT("Runtime registry survives editor changes"), Progress->GetChestByID(12) == Early);
-	TestEqual(TEXT("Required configuration remains stable"), Progress->GetRequiredChestCount(), 4);
 
 	Available->Open();
 	Available->Open();
@@ -88,15 +85,14 @@ bool FLYChestFlowTest::RunTest(const FString&)
 	TestFalse(TEXT("No candidates stops tick"), Guide->IsComponentTickEnabled());
 	Unguided->Unlock();
 	TestEqual(TEXT("Unguided chest stays out of candidates"), Guide->GetCandidateCount(), 0);
-	TestFalse(TEXT("Unlock alone does not satisfy completion"), Progress->AreAllRequiredChestsOpened());
-	Optional->Unlock();
-	TestTrue(TEXT("Optional candidate wakes guide"), Guide->IsComponentTickEnabled());
-	TestEqual(TEXT("Optional candidate included"), Guide->GetCandidateCount(), 1);
+	TestFalse(TEXT("Unlock alone does not satisfy completion"), Progress->AreAllChestsOpened());
+	Extra->Unlock();
+	TestTrue(TEXT("Extra candidate wakes guide"), Guide->IsComponentTickEnabled());
+	TestEqual(TEXT("Extra candidate included"), Guide->GetCandidateCount(), 1);
 	Unguided->Open();
-	TestTrue(TEXT("Unguided chest counts toward completion"), Progress->AreAllRequiredChestsOpened());
-	TestFalse(TEXT("Optional chest still unopened"), Progress->AreAllChestsOpened());
-	Optional->Open();
-	TestEqual(TEXT("Optional open excluded from required count"), Progress->GetOpenedRequiredChestCount(), 4);
+	TestEqual(TEXT("Unguided chest counts toward progress"), Progress->GetOpenedChestCount(), 4);
+	TestFalse(TEXT("Extra chest still unopened"), Progress->AreAllChestsOpened());
+	Extra->Open();
 	TestTrue(TEXT("All registered chests opened"), Progress->AreAllChestsOpened());
 	TestTrue(TEXT("Stable sorted IDs"), Progress->GetOpenedChestIDs() == TArray<int32>{1, 2, 5, 8, 12});
 	TestFalse(TEXT("Guide sleeps after last open"), Guide->IsComponentTickEnabled());
@@ -104,9 +100,9 @@ bool FLYChestFlowTest::RunTest(const FString&)
 	Flow->Destroy();
 	TestEqual(TEXT("Shutdown clears registration"), Progress->GetTotalChestCount(), 0);
 	TestEqual(TEXT("Shutdown clears progress"), Progress->GetOpenedChestCount(), 0);
-	TestFalse(TEXT("Inactive progress is incomplete"), Progress->AreAllRequiredChestsOpened());
+	TestFalse(TEXT("Inactive progress is incomplete"), Progress->AreAllChestsOpened());
 	TestFalse(TEXT("Shutdown detaches guide"), Progress->OnChestStateChanged.IsBound());
-	TestFalse(TEXT("Shutdown detaches chest listeners"), Optional->OnChestUnlocked.IsBound() || Optional->OnChestOpened.IsBound());
+	TestFalse(TEXT("Shutdown detaches chest listeners"), Extra->OnChestUnlocked.IsBound() || Extra->OnChestOpened.IsBound());
 
 	auto Reject = [&](TArray<FLY_RegisteredChest> Rows, const TCHAR* Error)
 	{
@@ -122,7 +118,7 @@ bool FLYChestFlowTest::RunTest(const FString&)
 	Reject({}, TEXT("RegisteredChests is empty"));
 	Reject({Entry(0, Early)}, TEXT("Invalid Chest ID"));
 	Reject({Entry(1, nullptr)}, TEXT("Missing chest actor"));
-	Reject({Entry(1, Early), Entry(1, Optional)}, TEXT("Duplicate Chest ID"));
+	Reject({Entry(1, Early), Entry(1, Extra)}, TEXT("Duplicate Chest ID"));
 	Reject({Entry(1, Early), Entry(2, Early)}, TEXT("Duplicate chest actor"));
 
 	World->EndPlay(EEndPlayReason::Quit);

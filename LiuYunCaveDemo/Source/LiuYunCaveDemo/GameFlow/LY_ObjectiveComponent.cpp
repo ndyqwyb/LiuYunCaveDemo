@@ -32,6 +32,20 @@ void ULY_ObjectiveComponent::InitializeFlow()
 {
 	// 固定这次游戏中的排列顺序。初始条件检查等所有机关同步后再做。
 	Steps = Objectives;
+#if WITH_EDITOR
+	if (GetWorld()->WorldType == EWorldType::PIE)
+	{
+		const int32 Start = GetFlowManager()->PIEStartObjective;
+		if (Start < 1 || Start > Steps.Num())
+		{
+			UE_LOG(LogTemp, Warning, TEXT("PIE Start Objective %d outside 1..%d. Starting at 1."), Start, Steps.Num());
+			return;
+		}
+		// 仅预填本次 PIE 的任务记录。跳过的任务不绑定条件、不广播完成事件。
+		for (int32 Index = 0; Index < Start - 1; ++Index)
+			CompletedIDs.Add(Steps[Index].ObjectiveID);
+	}
+#endif
 }
 
 void ULY_ObjectiveComponent::StartFlow()

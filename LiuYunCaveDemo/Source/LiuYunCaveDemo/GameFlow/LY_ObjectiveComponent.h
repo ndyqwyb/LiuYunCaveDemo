@@ -75,6 +75,9 @@ public:
 	int32 GetCurrentObjectiveIndex() const { return ActiveIndex; }
 
 	UFUNCTION(BlueprintPure, Category="LY|Objectives")
+	AActor* GetLastRespawnPoint() const { return Steps.IsEmpty() ? nullptr : Steps.Last().RespawnPoint.Get(); }
+
+	UFUNCTION(BlueprintPure, Category="LY|Objectives")
 	int32 GetTotalObjectiveCount() const { return Steps.Num(); }
 
 	UFUNCTION(BlueprintPure, Category="LY|Objectives")

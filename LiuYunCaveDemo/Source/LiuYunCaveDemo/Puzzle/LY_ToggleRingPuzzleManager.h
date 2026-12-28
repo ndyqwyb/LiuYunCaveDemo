@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "Puzzle/LY_Puzzle.h"
 #include "TimerManager.h"
 #include "LY_ToggleRingPuzzleManager.generated.h"
 
@@ -9,11 +9,10 @@ class ALY_FirePillar;
 class ULY_PuzzleRewardComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FLY_RingPillarToggled, int32, PillarNumber);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE(FLY_RingSolved);
 
 /** ⑩号岛联动谜题。玩家只能点亮暗柱，左右邻柱随之翻转。 */
 UCLASS(Blueprintable)
-class LIUYUNCAVEDEMO_API ALY_ToggleRingPuzzleManager : public AActor
+class LIUYUNCAVEDEMO_API ALY_ToggleRingPuzzleManager : public ALY_Puzzle
 {
 	GENERATED_BODY()
 
@@ -27,16 +26,9 @@ public:
 	UPROPERTY(EditInstanceOnly, EditFixedSize, BlueprintReadOnly, Category = "LY|ToggleRing")
 	TArray<TObjectPtr<ALY_FirePillar>> RingPillars;
 
-	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "LY|ToggleRing")
-	bool bSolved = false;
-
 	/** 三根方碑都更新后广播。PillarNumber 是玩家所点方碑的环上序号（1～6）。 */
 	UPROPERTY(BlueprintAssignable, Category = "LY|ToggleRing")
 	FLY_RingPillarToggled OnPillarToggled;
-
-	/** 全亮后只广播一次，由 PuzzleRewards 处理奖励镜头与解封。 */
-	UPROPERTY(BlueprintAssignable, Category = "LY|ToggleRing")
-	FLY_RingSolved OnSolved;
 
 protected:
 	virtual void BeginPlay() override;

@@ -1,17 +1,16 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "Puzzle/LY_Puzzle.h"
 #include "LY_TutorialPuzzleManager.generated.h"
 
 class ALY_FirePillar;
 class ULY_PuzzleRewardComponent;
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE(FLY_TutorialSolved);
 
 /** ②号岛教学谜题。只监听指定方碑，奖励组件负责解封操控台。 */
 UCLASS(Blueprintable)
-class LIUYUNCAVEDEMO_API ALY_TutorialPuzzleManager : public AActor
+class LIUYUNCAVEDEMO_API ALY_TutorialPuzzleManager : public ALY_Puzzle
 {
 	GENERATED_BODY()
 
@@ -23,12 +22,6 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="LY|Tutorial")
 	TObjectPtr<ULY_PuzzleRewardComponent> PuzzleRewards;
-
-	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="LY|Tutorial")
-	bool bSolved = false;
-
-	UPROPERTY(BlueprintAssignable, Category="LY|Tutorial")
-	FLY_TutorialSolved OnSolved;
 
 protected:
 	virtual void BeginPlay() override;

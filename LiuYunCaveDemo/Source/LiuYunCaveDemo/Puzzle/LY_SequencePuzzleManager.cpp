@@ -1,4 +1,5 @@
 #include "Puzzle/LY_SequencePuzzleManager.h"
+#include "GameFlow/LY_RespawnComponent.h"
 
 #include "Mechanics/LY_FirePillar.h"
 #include "Puzzle/LY_PuzzleConfigDataAsset.h"
@@ -17,6 +18,8 @@ ALY_SequencePuzzleManager::ALY_SequencePuzzleManager()
 void ALY_SequencePuzzleManager::BeginPlay()
 {
 	Super::BeginPlay();
+	if (auto* Respawn = ULY_RespawnComponent::Find(this))
+		Respawn->OnRespawnStarted.AddUObject(this, &ALY_SequencePuzzleManager::InterruptRound);
 	// 等各方碑完成 BeginPlay，避免开局参数覆盖封印状态。
 	PlaybackTimer = GetWorldTimerManager().SetTimerForNextTick(
 		this, &ALY_SequencePuzzleManager::InitializePillars);
@@ -354,7 +357,7 @@ void ALY_SequencePuzzleManager::FinishRound(bool bSuccess)
 	if (bDone)
 	{
 		SetState(ELY_PuzzleState::AllComplete);
-		OnPuzzleCompleted.Broadcast();
+		MarkPuzzleSolved();
 	}
 	else if (bSuccess)
 	{
@@ -393,6 +396,7 @@ void ALY_SequencePuzzleManager::ClearTimers()
 
 void ALY_SequencePuzzleManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (auto* Respawn = ULY_RespawnComponent::Find(this)) Respawn->OnRespawnStarted.RemoveAll(this);
 	bReady = false;
 	ClearTimers();
 	RestorePlayer();
@@ -404,4 +408,21 @@ void ALY_SequencePuzzleManager::EndPlay(const EEndPlayReason::Type EndPlayReason
 		}
 	}
 	Super::EndPlay(EndPlayReason);
+}
+
+void ALY_SequencePuzzleManager::InterruptRound()
+{
+	switch (PuzzleState)
+	{
+	case ELY_PuzzleState::ReleasingSeal:
+	case ELY_PuzzleState::ShowingSequence:
+	case ELY_PuzzleState::ReturningCamera:
+	case ELY_PuzzleState::Countdown:
+	case ELY_PuzzleState::WaitingInput:
+	case ELY_PuzzleState::Evaluating:
+		FinishRound(false);
+		break;
+	default:
+		break;
+	}
 }

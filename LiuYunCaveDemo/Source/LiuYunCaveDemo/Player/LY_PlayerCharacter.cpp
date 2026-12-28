@@ -1,6 +1,7 @@
 // LY_PlayerCharacter.cpp
 
 #include "Player/LY_PlayerCharacter.h"
+#include "GameFlow/LY_RespawnComponent.h"
 #include "Mechanics/LY_WindField.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -203,7 +204,7 @@ void ALY_PlayerCharacter::OnOptionPerformed(AActor* Target)
 
 void ALY_PlayerCharacter::Jump()
 {
-	if (!bIsInWindField) Super::Jump();
+	if (!bGameplaySuspended && !bIsInWindField) Super::Jump();
 }
 
 // A box overlap only registers a candidate. Crossing its corners never lifts the player.
@@ -227,7 +228,7 @@ ALY_WindField* ALY_PlayerCharacter::GetCurrentWindField() const
 
 void ALY_PlayerCharacter::EnterWindField(ALY_WindField* Field)
 {
-	if (!IsValid(Field) || !Field->bIsActive || WindField == Field) return;
+	if (bGameplaySuspended || !IsValid(Field) || !Field->bIsActive || WindField == Field) return;
 	ExitWindField(WindField);
 	WindField = Field;
 	bIsInWindField = true;
@@ -271,6 +272,7 @@ void ALY_PlayerCharacter::ExitWindField(ALY_WindField* Field)
 // 跟随角色移动组件的实际更新，避免依赖两个 Actor 的 Tick 顺序。
 void ALY_PlayerCharacter::UpdateWindMovement(float DeltaSeconds, FVector, FVector)
 {
+	if (bGameplaySuspended) return;
 	WindScarf.Update(GetMesh(), bIsInWindField, GetVelocity(), DeltaSeconds);
 	if (bIsInWindField)
 	{
@@ -307,4 +309,37 @@ void ALY_PlayerCharacter::ApplyWindVelocity(float DeltaSeconds)
 	const float Speed = FMath::Lerp(EntryVelocityZ, WindField->RiseSpeed, WindField->EntryBlendTime > 0.f ?
 		FMath::Min(WindTime / WindField->EntryBlendTime, 1.f) : 1.f);
 	Move->Velocity.Z = bIsWindHovering ? 0.f : Speed;
+}
+
+void ALY_PlayerCharacter::FellOutOfWorld(const UDamageType& DamageType)
+{
+	if (bGameplaySuspended) return;
+	if (auto* Respawn = ULY_RespawnComponent::Find(this))
+		if (Respawn->RequestRespawn(this)) return;
+	Super::FellOutOfWorld(DamageType);
+}
+
+void ALY_PlayerCharacter::SuspendGameplay()
+{
+	bGameplaySuspended = true;
+	ExitWindField(WindField);
+	InteractComponent->SetGameplaySuppressed(true);
+	StopJumping();
+	StopRunning();
+	ConsumeMovementInputVector();
+	auto* Move = GetCharacterMovement();
+	Move->StopMovementImmediately();
+	Move->ClearAccumulatedForces();
+	Move->DisableMovement();
+	SetBase(nullptr);
+}
+
+void ALY_PlayerCharacter::ResumeGameplay()
+{
+	auto* Move = GetCharacterMovement();
+	ConsumeMovementInputVector();
+	Move->StopMovementImmediately();
+	Move->SetMovementMode(MOVE_Walking);
+	InteractComponent->SetGameplaySuppressed(false);
+	bGameplaySuspended = false;
 }

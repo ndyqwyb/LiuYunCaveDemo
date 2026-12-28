@@ -1,8 +1,14 @@
 #include "GameFlow/LY_GameFlowManager.h"
+#include "GameFlow/LY_RespawnComponent.h"
+#include "GameFlow/LY_CompletionComponent.h"
+#include "Player/LY_PlayerCharacter.h"
+#include "Kismet/GameplayStatics.h"
 #include "GameFlow/LY_GameFlowComponent.h"
 #include "GameFlow/LY_ChestComponent.h"
 #include "GameFlow/LY_ChestGuideComponent.h"
 #include "GameFlow/LY_ObjectiveComponent.h"
+#include "GameFlow/LY_ObjectiveGuideComponent.h"
+#include "Blueprint/UserWidget.h"
 #include "Components/BillboardComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
@@ -19,6 +25,9 @@ ALY_GameFlowManager::ALY_GameFlowManager()
 	ChestComponent = CreateDefaultSubobject<ULY_ChestComponent>(TEXT("ChestComponent"));
 	ChestGuideComponent = CreateDefaultSubobject<ULY_ChestGuideComponent>(TEXT("ChestGuideComponent"));
 	ObjectiveComponent = CreateDefaultSubobject<ULY_ObjectiveComponent>(TEXT("ObjectiveComponent"));
+	ObjectiveGuideComponent = CreateDefaultSubobject<ULY_ObjectiveGuideComponent>(TEXT("ObjectiveGuideComponent"));
+	CompletionComponent = CreateDefaultSubobject<ULY_CompletionComponent>(TEXT("CompletionComponent"));
+	RespawnComponent = CreateDefaultSubobject<ULY_RespawnComponent>(TEXT("RespawnComponent"));
 #if WITH_EDITORONLY_DATA
 	if (auto* Icon = CreateEditorOnlyDefaultSubobject<UBillboardComponent>(TEXT("FlowIcon")))
 	{
@@ -57,7 +66,7 @@ FString ALY_GameFlowManager::CollectAndValidate()
 	if (bEnableChestGuide && !bEnableChests) return TEXT("ChestGuide requires Chests");
 	if (bEnableObjectiveGuide && !bEnableObjectives) return TEXT("ObjectiveGuide requires Objectives");
 	if (bEnableRespawn && !bEnableObjectives) return TEXT("Respawn requires Objectives");
-	if (bEnableCompletion && !(bEnableChests && bEnableObjectives)) return TEXT("Completion requires Chests and Objectives");
+	if (bEnableCompletion && !bEnableObjectives) return TEXT("Completion requires Objectives");
 
 	const bool Enabled[] = { bEnableChests, bEnableObjectives, bEnableChestGuide,
 		bEnableObjectiveGuide, bEnableRespawn, bEnableCompletion };
@@ -131,7 +140,11 @@ void ALY_GameFlowManager::TryStartFlow()
 
 void ALY_GameFlowManager::CompleteFlow()
 {
-	if (!bEndingPlay && FlowState == ELY_FlowState::Running) SetState(ELY_FlowState::Completed);
+	if (!bEndingPlay && FlowState == ELY_FlowState::Running)
+	{
+		SetState(ELY_FlowState::Completed);
+		OnGuideVisibilityChanged.Broadcast();
+	}
 }
 
 void ALY_GameFlowManager::SetState(ELY_FlowState NewState)
@@ -165,7 +178,7 @@ void ALY_GameFlowManager::RefreshDebug() const
 #if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 	if (!GEngine || !GetWorld() || !GetWorld()->IsGameWorld() || GetNetMode() == NM_DedicatedServer) return;
 	const uint64 Key = GetUniqueID();
-	if (!bShowFlowDebug || bEndingPlay)
+	if (!bShowFlowDebug || bEndingPlay || FlowState == ELY_FlowState::Completed)
 	{
 		GEngine->RemoveOnScreenDebugMessage(Key);
 		return;
@@ -201,3 +214,38 @@ void ALY_GameFlowManager::EndPlay(const EEndPlayReason::Type Reason)
 	FlowState = ELY_FlowState::Uninitialized;
 	Super::EndPlay(Reason);
 }
+
+void ALY_GameFlowManager::SetTimedChallengeVisible(UUserWidget* Source, bool bVisible)
+{
+	if (!Source) return;
+	const bool bWasHidden = AreGuidesSuppressed();
+	if (bVisible) VisibleTimers.Add(Source);
+	else VisibleTimers.Remove(Source);
+	if (bWasHidden != AreGuidesSuppressed())
+	{
+		OnGuideVisibilityChanged.Broadcast();
+		RefreshDebug();
+	}
+}
+
+void ALY_GameFlowManager::SetRespawnHidden(bool bHideGuides)
+{
+	const bool bWasHidden = AreGuidesSuppressed();
+	bRespawnHidden = bHideGuides;
+	if (bWasHidden != AreGuidesSuppressed()) OnGuideVisibilityChanged.Broadcast();
+	RefreshDebug();
+}
+
+#if WITH_EDITOR
+void ALY_GameFlowManager::TestCompletion()
+{
+	if (GetWorld()->WorldType == EWorldType::PIE && bEnableCompletion)
+		CompletionComponent->Present();
+}
+
+void ALY_GameFlowManager::TestRespawn()
+{
+	if (GetWorld()->WorldType == EWorldType::PIE && bEnableRespawn)
+		RespawnComponent->RequestRespawn(Cast<ALY_PlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)));
+}
+#endif

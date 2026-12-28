@@ -52,6 +52,18 @@ public:
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category="LY|Wind")
 	bool bIsActive = false;
 
+	/** 运行中激活时的视觉淡入时长，0 表示立即显示。开局已激活时跳过。 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="LY|Wind", meta=(ClampMin="0", Units="s"))
+	float ActivationFadeDuration = 1.5f;
+
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category="LY|Wind")
+	float ActivationAlpha = 0.f;
+
+#if WITH_EDITOR
+	UFUNCTION(CallInEditor, Category="LY|Debug", meta=(DisplayName="PIE Replay Wind Fade (重播风场淡入)"))
+	void ReplayWindFade();
+#endif
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="LY|Wind", meta=(ClampMin="1"))
 	float RisingHorizontalSpeed = 200.f;
 
@@ -86,7 +98,12 @@ private:
 	void HandleChestState(ALY_MechanicBase* Mechanic, ELY_MechanicState NewState);
 
 	void UpdateVisualScale();
-	void UpdateWindEffects();
+	void ApplyFieldState(bool bNewActive, bool bFadeIn);
+	void UpdateWindEffects(bool bFadeIn);
+	void UpdateFade();
+	void SetActivationAlpha(float Alpha);
+	double FadeStartTime = 0;
+	FTimerHandle FadeTimer;
 	void RefreshOccupants();
 
 #if WITH_EDITORONLY_DATA

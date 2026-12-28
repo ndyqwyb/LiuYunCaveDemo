@@ -79,11 +79,13 @@ bool FLYWindTest::RunTest(const FString&)
 	World->SetBegunPlay(true);
 	FreeField->DispatchBeginPlay();
 	TestTrue(TEXT("Empty list activates on start"), FreeField->bIsActive);
+	TestEqual(TEXT("No startup fade"), FreeField->ActivationAlpha, 1.f);
 	First->DispatchBeginPlay();
 	First->Unlock();
 	First->Open();
 	AlreadyOpened->DispatchBeginPlay();
 	TestTrue(TEXT("Previously opened chest counts"), AlreadyOpened->bIsActive);
+	TestEqual(TEXT("Restored field fully visible"), AlreadyOpened->ActivationAlpha, 1.f);
 	Field->DispatchBeginPlay();
 	Last->DispatchBeginPlay();
 	Player->DispatchBeginPlay();
@@ -113,19 +115,32 @@ bool FLYWindTest::RunTest(const FString&)
 	TestTrue(TEXT("Active shows particles"), FX && !FX->bHiddenInGame);
 	TestTrue(TEXT("Active shows column"), Column && !Column->bHiddenInGame);
 	TestTrue(TEXT("Activate around player"), Player->bIsInWindField);
+	TestEqual(TEXT("Capture before fade"), Field->ActivationAlpha, 0.f);
+	auto FadeOut = [](UPrimitiveComponent* Part)
+	{
+		return Part && Part->GetCustomPrimitiveData().Data.Num() > 0
+			? Part->GetCustomPrimitiveData().Data[0] : -1.f;
+	};
+	TestEqual(TEXT("Column initially transparent"), FadeOut(Column), 1.f);
+	TestEqual(TEXT("Particles initially transparent"), FadeOut(FX), 1.f);
 	TestEqual(TEXT("Wind turn rate"), Move->RotationRate.Yaw, double(Player->WindTurnRate));
 	TestTrue(TEXT("Suppress prompts"), Player->InteractComponent->IsWindSuppressed());
 	Step(30, 1);
 	TestEqual(TEXT("Horizontal limit"), Move->Velocity.Size2D(), 200.0);
 	TestEqual(TEXT("Cruise speed"), Move->Velocity.Z, 600.0);
 	Field->SetFieldActive(false);
+	TestEqual(TEXT("Stop mid-fade"), Field->ActivationAlpha, 0.f);
 	TestTrue(TEXT("Shutdown stops particles"), FX && FX->bHiddenInGame && !FX->IsActive());
 	TestTrue(TEXT("Shutdown hides column"), Column && Column->bHiddenInGame);
 	TestFalse(TEXT("Mid-flight shutdown"), Player->bIsInWindField);
 	TestEqual(TEXT("Restore previous turn rate"), Move->RotationRate.Yaw, 475.);
 	TestFalse(TEXT("Restore interaction"), Player->InteractComponent->IsWindSuppressed());
 	Player->SetActorLocation(FVector(350,350,1000));
+	Field->ActivationFadeDuration = 0.f;
 	Field->SetFieldActive(true);
+	TestEqual(TEXT("Zero duration immediate"), Field->ActivationAlpha, 1.f);
+	TestEqual(TEXT("Column visible"), FadeOut(Column), 0.f);
+	TestEqual(TEXT("Particles visible"), FadeOut(FX), 0.f);
 	TestFalse(TEXT("Box corner"), Player->bIsInWindField);
 	Move->Velocity = FVector(0,0,-1800);
 	Player->SetActorLocation(FVector(280,280,1000));

@@ -19,6 +19,7 @@
 //   那种桥会在 Retract() 里当场广播「已完成」，而这时循环还没跑完、计数还没加完。
 
 #include "Mechanics/LY_RotatingBridge.h"
+#include "GameFlow/LY_RespawnComponent.h"
 
 #include "Mechanics/LY_LightPath.h"
 
@@ -86,6 +87,8 @@ ALY_RotatingBridge::ALY_RotatingBridge()
 void ALY_RotatingBridge::BeginPlay()
 {
 	Super::BeginPlay();
+	if (auto* Respawn = ULY_RespawnComponent::Find(this))
+		Respawn->OnRespawnStarted.AddUObject(this, &ALY_RotatingBridge::InterruptCameraShot);
 
 	const int32 NumSteps = GetNumSteps();
 	CurrentStep = FMath::Clamp(InitialStepIndex, 0, NumSteps - 1);
@@ -565,6 +568,13 @@ void ALY_RotatingBridge::Tick(float DeltaSeconds)
 
 void ALY_RotatingBridge::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (auto* Respawn = ULY_RespawnComponent::Find(this)) Respawn->OnRespawnStarted.RemoveAll(this);
+	InterruptCameraShot();
+	Super::EndPlay(EndPlayReason);
+}
+
+void ALY_RotatingBridge::InterruptCameraShot()
+{
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(CameraUnlockTimer);
@@ -587,8 +597,6 @@ void ALY_RotatingBridge::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	bCameraShotActive = false;
 	LockedPawn.Reset();
 	ActiveShotCamera.Reset();
-
-	Super::EndPlay(EndPlayReason);
 }
 
 bool ALY_RotatingBridge::CanInteract_Implementation(AActor* Interactor) const

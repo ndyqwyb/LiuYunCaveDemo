@@ -66,7 +66,7 @@ void ALY_ToggleRingPuzzleManager::RefreshInput()
 
 void ALY_ToggleRingPuzzleManager::OnPillarPressed(ALY_FirePillar* Pillar)
 {
-	if (bSolved || !IsValid(Pillar) || Pillar->IsLit())
+	if (IsPuzzleSolved() || !IsValid(Pillar) || Pillar->IsLit())
 	{
 		return;
 	}
@@ -80,13 +80,10 @@ void ALY_ToggleRingPuzzleManager::OnPillarPressed(ALY_FirePillar* Pillar)
 	RingPillars[(Index + RingSize - 1) % RingSize]->ToggleLit();
 	RingPillars[(Index + 1) % RingSize]->ToggleLit();
 
-	bSolved = !RingPillars.ContainsByPredicate([](const ALY_FirePillar* Item) { return !Item->IsLit(); });
+	const bool bAllLit = !RingPillars.ContainsByPredicate([](const ALY_FirePillar* Item) { return !Item->IsLit(); });
 	RefreshInput();
 	OnPillarToggled.Broadcast(Index + 1);
-	if (bSolved)
-	{
-		OnSolved.Broadcast();
-	}
+	if (bAllLit) MarkPuzzleSolved();
 }
 
 void ALY_ToggleRingPuzzleManager::EndPlay(const EEndPlayReason::Type EndPlayReason)

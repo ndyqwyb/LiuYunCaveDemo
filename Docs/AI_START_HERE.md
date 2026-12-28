@@ -6,8 +6,8 @@
 ## 进度快照（每个里程碑结束时更新，≤3 行）
 
 - 已完成：M0～M5，**M6（2026-12-26）** 顺序、环形、教学谜题，操控台、奖励镜头与宝箱指引通过测试关卡验收。**M4.5（2026-12-27）** 补完青玉火焰方碑、悬浮动画和莲心火焰。
-- **2026-12-27** M7a 双向风场与角色动画、M7b-1～3 总控、宝箱及七步测试任务已通过用户 PIE 验收。下一步 **M7b-4 主线指引与 UI**，M7c 做重生。
-- 正式关卡尚未串联。风场实例自行监听 RequiredChests，正式组装时指定宝箱 1～4。风场出现动画与五箱通关判定待做。
+- **2026-12-28** M7a～M7c 和 M7d 终点门已通过用户 PIE 验收。M7d-4 测试图 Test08 进门结算已接入，待用户验收。PIE 可在总控点 Test Completion 预览。
+- 正式关卡尚未串联。正式组装时风场指定宝箱 1～4，终点门指定 1～5，总控启用 Completion。M7e 风场淡入已接入，待用户验收。
 
 ## 每次新对话的固定动作
 
@@ -63,7 +63,11 @@
 - 打开 **4 个**宝箱后风场开启；通关条件 = 打开全部 5 个宝箱 + 到达终点
 - 操控台用滚轮切换上下选项，E 确认逆时针或顺时针旋转 90°。操控台持有 `TargetBridge` 和 `ShotCamera`，与谜题总控的 `RewardCamera` 分开配置。
 - M6b 只允许点暗碑，点亮自身并翻转左右邻碑，无重置键。全亮后解封宝箱 5 和操控台。M6c 一碑解封一台，两者均由玩家手动转桥。
-- 总控实例 `BP_LY_GameFlowManager → ChestComponent → Registered Chests` 统一登记宝箱。测试图有 1、2、3、5，均参与指引。正式图另加初始可开的 4，关闭其 Enable Guide，五箱均勾选 Required For Completion。
+- 总控实例 `BP_LY_GameFlowManager → ChestComponent → Registered Chests` 登记宝箱，仅负责统计与指引。测试图 1、2、3、5 参与指引，风场旁的 4 开局可开且不指引。测试风场仍开局可用。
+- `BP_LY_WindField → Activation Fade Duration` 默认 1.5 秒，开局已激活时跳过。运行中激活立即托起角色，风柱与 Niagara 同步淡入。PIE 选中已激活的风场点 Replay Wind Fade 可重播表现，不改变任务进度。
+- `BP_LY_ExitGatePuzzle → Required Chests` 独立指定五箱。红门阻挡，全部开启后变绿放行，玩家进入才完成任务。PIE 中选门点击 PIE Open Next Chest 可逐个开箱，跳关不自动开箱。
 - 总控的 `ObjectiveComponent → Objectives` 按数组顺序推进。仅当前 Reach Area 启用对应 BP_LY_ObjectiveTrigger，不记录提前经过。平台⑧也使用 Reach Area，通过盒体位置控制时机。任务完成不停止宝箱进度及指引。
+- 谜题继承 `ALY_Puzzle`，最终完成调用 `MarkPuzzleSolved()`。任务条件统一选 Puzzle Solved 并指定场景谜题实例。Challenge Started 仍用于挑战开始交互，顺序谜题每轮奖励继续监听 OnRoundComplete。
+- 启用 Respawn 后每项任务须配置 Respawn Point。BP_LY_RespawnPoint 放在地面，箭头决定角色与镜头朝向，主线结束沿用最后一项。测试图总控 LY → Debug 下 PIE Start Objective 按 1 起算，跳关会传送到对应安全点，不模拟前置机关或宝箱。运行时 PIE Test Respawn 可触发死亡流程。
 - 命名前缀：C++ `ALY_/ULY_/ILY_/FLY_/ELY_`；资产 `BP_LY_/WBP_LY_/ABP_LY_/M_LY_/MI_LY_/SM_LY_/L_LY_/DT_LY_/DA_LY_`
 - 色板：青碧 `#3FB8C8/#1F6E7A`、暖金 `#FFD98A/#E2A33D`、火柱红橙 `#B2354A/#FF5C3A`；**火柱红橙与光路暖金两套语言不混用**

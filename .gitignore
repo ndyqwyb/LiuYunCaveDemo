@@ -2,6 +2,11 @@
 # 原版游戏视频截帧考据素材（版权风险 + 体积 228MB）
 Docs/_ref_analysis/
 
+# AnimeAdventurer 角色包（含 Fab 默认导入位置、迁移目录）及专用动画
+/LiuYunCaveDemo/Content/**/AnimeAdventurer/
+/LiuYunCaveDemo/Content/**/*AnimeAdventurer*.uasset
+/LiuYunCaveDemo/Content/Characters/Player/Animations/Wind/AS_LY_WindFloat*.uasset
+
 # 一次性文档处理脚本与临时产物
 Docs/_work/
 

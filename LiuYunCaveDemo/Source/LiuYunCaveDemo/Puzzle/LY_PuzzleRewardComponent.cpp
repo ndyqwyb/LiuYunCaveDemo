@@ -1,4 +1,6 @@
 #include "Puzzle/LY_PuzzleRewardComponent.h"
+#include "Puzzle/LY_Puzzle.h"
+#include "GameFlow/LY_RespawnComponent.h"
 
 #include "Camera/CameraActor.h"
 #include "Engine/World.h"
@@ -24,52 +26,44 @@ bool ULY_PuzzleRewardComponent::IsRingReward() const
 void ULY_PuzzleRewardComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	if (auto* Respawn = ULY_RespawnComponent::Find(this))
+		Respawn->OnRespawnStarted.AddUObject(this, &ULY_PuzzleRewardComponent::InterruptShot);
 
 	if (auto* Sequence = Cast<ALY_SequencePuzzleManager>(GetOwner()))
 	{
 		Sequence->OnRoundComplete.AddUniqueDynamic(this, &ULY_PuzzleRewardComponent::UnlockRound);
 	}
-	else if (auto* Tutorial = Cast<ALY_TutorialPuzzleManager>(GetOwner()))
+	else if (auto* Puzzle = Cast<ALY_Puzzle>(GetOwner()))
 	{
-		if (!IsValid(RewardConsole))
+		if (auto* Tutorial = Cast<ALY_TutorialPuzzleManager>(Puzzle))
 		{
-			UE_LOG(LogTemp, Warning, TEXT("%s: PuzzleRewards.RewardConsole is missing."), *GetNameSafe(Tutorial));
-			return;
+			if (!IsValid(RewardConsole))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("%s: PuzzleRewards.RewardConsole is missing."), *GetNameSafe(Tutorial));
+				return;
+			}
+			if (!IsValid(Tutorial->TutorialPillar)) return;
 		}
-		if (IsValid(Tutorial->TutorialPillar))
-		{
-			RewardConsole->InitializeRewardLock(!Tutorial->bSolved);
-			Tutorial->OnSolved.AddUniqueDynamic(this, &ULY_PuzzleRewardComponent::OnPuzzleSolved);
-		}
-	}
-	else if (auto* Ring = Cast<ALY_ToggleRingPuzzleManager>(GetOwner()))
-	{
-		Ring->OnSolved.AddUniqueDynamic(this, &ULY_PuzzleRewardComponent::OnPuzzleSolved);
-		if (IsValid(RewardConsole))
-		{
-			RewardConsole->InitializeRewardLock(!Ring->bSolved);
-		}
-		if (Ring->bSolved)
+		Puzzle->OnPuzzleSolved.AddUniqueDynamic(this, &ULY_PuzzleRewardComponent::OnPuzzleSolved);
+		if (IsValid(RewardConsole)) RewardConsole->InitializeRewardLock(!Puzzle->IsPuzzleSolved());
+		if (Puzzle->IsPuzzleSolved())
 		{
 			bRewardStarted = true;
-			UnlockRound(1);
+			if (IsRingReward()) UnlockRound(1);
 		}
 	}
 }
 
 void ULY_PuzzleRewardComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (auto* Respawn = ULY_RespawnComponent::Find(this)) Respawn->OnRespawnStarted.RemoveAll(this);
 	if (auto* Sequence = Cast<ALY_SequencePuzzleManager>(GetOwner()))
 	{
 		Sequence->OnRoundComplete.RemoveDynamic(this, &ULY_PuzzleRewardComponent::UnlockRound);
 	}
-	else if (auto* Tutorial = Cast<ALY_TutorialPuzzleManager>(GetOwner()))
+	else if (auto* Puzzle = Cast<ALY_Puzzle>(GetOwner()))
 	{
-		Tutorial->OnSolved.RemoveDynamic(this, &ULY_PuzzleRewardComponent::OnPuzzleSolved);
-	}
-	else if (auto* Ring = Cast<ALY_ToggleRingPuzzleManager>(GetOwner()))
-	{
-		Ring->OnSolved.RemoveDynamic(this, &ULY_PuzzleRewardComponent::OnPuzzleSolved);
+		Puzzle->OnPuzzleSolved.RemoveDynamic(this, &ULY_PuzzleRewardComponent::OnPuzzleSolved);
 	}
 	GetWorld()->GetTimerManager().ClearTimer(ShotTimer);
 	FinishShot();
@@ -118,6 +112,8 @@ void ULY_PuzzleRewardComponent::OnPuzzleSolved()
 
 void ULY_PuzzleRewardComponent::RevealRewards()
 {
+	if (bRevealed) return;
+	bRevealed = true;
 	if (IsRingReward())
 	{
 		UnlockRound(1);
@@ -169,4 +165,13 @@ void ULY_PuzzleRewardComponent::FinishShot()
 	}
 	LockedPawn.Reset();
 	ShotController.Reset();
+}
+
+void ULY_PuzzleRewardComponent::InterruptShot()
+{
+	if (!ShotController.IsValid()) return;
+	GetWorld()->GetTimerManager().ClearTimer(ShotTimer);
+	FinishShot();
+	// 切镜被打断时仍需兑现已经完成的谜题奖励。
+	RevealRewards();
 }

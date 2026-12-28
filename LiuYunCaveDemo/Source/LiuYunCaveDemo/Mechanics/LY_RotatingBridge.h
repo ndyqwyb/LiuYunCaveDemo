@@ -193,6 +193,7 @@ private:
 
 	void BeginCameraShot(ACameraActor* ShotCamera);
 	void EndCameraShot();
+	void InterruptCameraShot();
 
 	// ---------------- 工具 ----------------
 	const FLY_BridgeStep* FindStep(int32 StepIndex) const;

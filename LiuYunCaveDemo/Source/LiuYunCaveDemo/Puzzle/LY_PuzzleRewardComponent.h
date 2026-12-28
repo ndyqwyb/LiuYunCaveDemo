@@ -58,10 +58,12 @@ private:
 
 	void RevealRewards();
 	void ReturnToPlayer();
+	void InterruptShot();
 	void FinishShot();
 
 	FTimerHandle ShotTimer;
 	TWeakObjectPtr<APlayerController> ShotController;
 	TWeakObjectPtr<APawn> LockedPawn;
 	bool bRewardStarted = false;
+	bool bRevealed = false;
 };

@@ -70,6 +70,7 @@ public:
 	void CycleOption(int32 Direction);
 
 	void SetWindSuppressed(bool bSuppressed);
+	void SetGameplaySuppressed(bool bSuppressed);
 	bool IsWindSuppressed() const { return bWindSuppressed; }
 
 	// ---------------- 可调参数 ----------------
@@ -140,6 +141,7 @@ protected:
 
 private:
 	bool bWindSuppressed = false;
+	bool bGameplaySuppressed = false;
 
 	/** Timer 回调：探测 + 调试绘制 */
 	void HandleTraceTick();
