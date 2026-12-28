@@ -124,7 +124,7 @@ LiuYun/
     ├── AI_START_HERE.md       # 新对话/新 AI 第一份读这个（进度快照 + 按需查表）
     ├── 企划案/                 # 00～12 完整企划案（考据 / 规格 / 架构 / 管线）
     ├── Images/                 # 开发进度截图
-    ├── Progress/               # 里程碑进度看板
+    ├── PROGRESS.md             # 里程碑进度看板
     ├── DevLog.md               # 开发日志
     └── AssetCredits.md         # 素材授权台账
 ```
@@ -140,7 +140,7 @@ LiuYun/
 里程碑：`M0 环境地基` → `M1 玩家手感` → `M2 白盒关卡` → `M3 交互系统` → `M4～M7 机关与谜题` → `M8 全流程组装` → `M9 美术替换` → `M10 UI / 音频` → `M11 测试打包`。
 
 - [`DevLog.md`](DevLog.md) — 开发日志，含每天的决策与踩坑记录
-- [`Progress/PROGRESS.md`](Progress/PROGRESS.md) — 里程碑进度看板
+- [`PROGRESS.md`](PROGRESS.md) — 里程碑进度看板
 - [`Images/`](Images/) — 各里程碑截图，随开发更新
 
 <details>

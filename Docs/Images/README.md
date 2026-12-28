@@ -1,6 +1,6 @@
 # Docs/Images · 截图库
 
-存放**本项目自己的**开发进度截图，供 `DevLog.md` 与 `Progress/PROGRESS.md` 引用。
+存放**本项目自己的**开发进度截图，供 `DevLog.md` 与 [PROGRESS.md](../PROGRESS.md) 引用。
 
 ## 命名约定
 
