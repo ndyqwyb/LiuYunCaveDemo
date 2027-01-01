@@ -1,6 +1,8 @@
 # ── 仅本地、不进公开仓库（见 Docs/README.md）──
 # 原版游戏视频截帧考据素材（版权风险 + 体积 228MB）
 Docs/_ref_analysis/
+# 聊天中上传的原版参考截图
+/.codex-attachments/
 
 # AnimeAdventurer 角色包（含 Fab 默认导入位置、迁移目录）及专用动画
 /LiuYunCaveDemo/Content/**/AnimeAdventurer/

@@ -17,5 +17,6 @@ public class LiuYunCaveDemo : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] { "FieldNotification", "SlateCore", "Niagara", "ChaosCloth", "ClothingSystemRuntimeInterface", "ClothingSystemRuntimeCommon" });
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG" });
+		PrivateDependencyModuleNames.Add("ProceduralMeshComponent");
 	}
 }
